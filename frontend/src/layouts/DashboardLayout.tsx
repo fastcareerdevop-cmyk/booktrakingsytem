@@ -48,6 +48,7 @@ export const DashboardLayout: React.FC = () => {
     { label: 'Available Stock', path: '/admin/available-stock', icon: <Boxes className="w-5 h-5" /> },
     { label: 'Pending Book Stock', path: '/admin/pending-stock', icon: <Clock className="w-5 h-5" /> },
     { label: 'Student Barcode Sheet', path: '/admin/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
+    { label: 'Student Barcode Sheet 2', path: '/admin/barcode-sheet-2', icon: <ScanLine className="w-5 h-5" /> },
     { label: 'Barcode Directory (बारकोड सूची)', path: '/admin/barcode-catalog', icon: <Barcode className="w-5 h-5" /> },
     { label: 'Dispatch History', path: '/admin/dispatch-history', icon: <FileCheck2 className="w-5 h-5" /> },
     { label: 'Book Summary', path: '/admin/book-summary', icon: <BookOpen className="w-5 h-5" /> },

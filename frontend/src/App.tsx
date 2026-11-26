@@ -19,6 +19,7 @@ import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { RbacPage } from './pages/admin/RbacPage';
 import { SecurityPage } from './pages/admin/SecurityPage';
 import { BarcodeSheetPage } from './pages/BarcodeSheetPage';
+import { BarcodeSheetPage2 } from './pages/BarcodeSheetPage2';
 import { BarcodeCatalogPage } from './pages/BarcodeCatalogPage';
 import { InvertStockPage } from './pages/stock/InvertStockPage';
 import { AvailableStockPage } from './pages/stock/AvailableStockPage';
@@ -159,6 +160,7 @@ export const App: React.FC = () => {
               <Route path="failed-attempts" element={<FailedAttemptsPage />} />
               <Route path="book-summary" element={<BookSummaryPage />} />
               <Route path="barcode-sheet" element={<BarcodeSheetPage />} />
+              <Route path="barcode-sheet-2" element={<BarcodeSheetPage2 />} />
               <Route path="barcode-catalog" element={<BarcodeCatalogPage />} />
               <Route path="employees" element={<EmployeesPage />} />
               <Route path="reports" element={<ReportsPage />} />
