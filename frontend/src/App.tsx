@@ -17,6 +17,7 @@ import { EmployeesPage } from './pages/admin/EmployeesPage';
 import { ReportsPage } from './pages/admin/ReportsPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { RbacPage } from './pages/admin/RbacPage';
+import { PasswordUpdatePage } from './pages/admin/PasswordUpdatePage';
 import { SecurityPage } from './pages/admin/SecurityPage';
 import { BarcodeSheetPage } from './pages/BarcodeSheetPage';
 import { BarcodeSheetPage2 } from './pages/BarcodeSheetPage2';
@@ -169,6 +170,7 @@ export const App: React.FC = () => {
               <Route path="audit-logs" element={<AuditLogsPage />} />
               <Route path="rbac" element={<RbacPage />} />
               <Route path="security" element={<SecurityPage />} />
+              <Route path="password-update" element={<PasswordUpdatePage />} />
             </Route>
 
             {/* Employee Routes with RBAC Page Guards */}

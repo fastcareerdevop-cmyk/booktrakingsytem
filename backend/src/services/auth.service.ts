@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User } from '../models';
 import { ENV } from '../config/env';
+import { verifySecurityPin } from './security.service';
 import { logAudit } from '../utils/audit';
 import { DISPATCH_SYSTEM_PAGES } from '../config/rbacPages';
 
@@ -88,7 +89,7 @@ export async function getCurrentUser(userId: string) {
   };
 }
 
-export async function changeUserPassword(userId: string, currentPass: string, newPass: string) {
+export async function verifyCurrentPassword(userId: string, currentPass: string) {
   const user = await User.findById(userId);
 
   if (!user) {
@@ -100,9 +101,30 @@ export async function changeUserPassword(userId: string, currentPass: string, ne
     throw { statusCode: 400, message: 'Current password is incorrect', code: 'INVALID_CURRENT_PASSWORD' };
   }
 
+  return user;
+}
+
+export async function changeUserPassword(userId: string, currentPass: string, newPass: string) {
+  const user = await verifyCurrentPassword(userId, currentPass);
+  return updatePassword(user, newPass);
+}
+
+export async function resetAdminPasswordWithPin(userId: string, pin: string, newPass: string) {
+  const user = await User.findOne({ _id: userId, role: 'ADMIN', isActive: true });
+  if (!user) {
+    throw { statusCode: 403, message: 'Admin access is required.', code: 'FORBIDDEN' };
+  }
+  await verifySecurityPin(pin);
+  return updatePassword(user, newPass);
+}
+
+async function updatePassword(user: Awaited<ReturnType<typeof verifyCurrentPassword>>, newPass: string) {
+  const userId = user.id;
   const newHash = await bcrypt.hash(newPass, 10);
-  user.passwordHash = newHash;
-  await user.save();
+  const result = await User.updateOne({ _id: userId, passwordHash: user.passwordHash }, { $set: { passwordHash: newHash } });
+  if (!result.matchedCount) {
+    throw { statusCode: 409, message: 'The password changed during this request. Please try again.', code: 'PASSWORD_CONFLICT' };
+  }
 
   await logAudit({
     actorUserId: userId,

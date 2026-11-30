@@ -36,6 +36,7 @@ import { Button } from '../components/common/Button';
 import { Order } from '../types';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { DispatchReportModal } from '../components/dispatch/DispatchReportModal';
 import { useAuth } from '../context/AuthContext';
 
 interface OrderItem {
@@ -77,6 +78,7 @@ interface BarcodeOrder {
 export const BarcodeSheetPage2: React.FC = () => {
   const { success, error, warning } = useToast();
   const { isAdmin } = useAuth();
+  const [isDispatchReportOpen, setIsDispatchReportOpen] = useState(false);
   const [orders, setOrders] = useState<BarcodeOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -1295,6 +1297,14 @@ export const BarcodeSheetPage2: React.FC = () => {
             <Printer size={14} />
             <span>Print / PDF Sheet</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsDispatchReportOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold"
+          >
+            <FileSpreadsheet size={14} />
+            Dispatch Report (रिपोर्ट)
+          </button>
 
           {/* ─── Manual Order Dispatch Button (PIN Protected) ─── */}
           {isAdmin && (
@@ -2234,6 +2244,7 @@ export const BarcodeSheetPage2: React.FC = () => {
         title="Manual Dispatch Verification"
         description={`Enter admin PIN to manually dispatch ${selectedOrderIds.size} selected order(s). All pending books in these orders will be marked as dispatched.`}
       />
+      <DispatchReportModal isOpen={isDispatchReportOpen} onClose={() => setIsDispatchReportOpen(false)} />
     </div>
   );
 };

@@ -6,7 +6,7 @@ import api from '../../services/api';
 
 const sources = {
   PRINTER: 'Printing / Damage from Printer',
-  COURIER: 'Damage from Courier',
+  COURIER: 'Damage Received from Courier',
   OTHER: 'Other Damage',
 };
 type Source = keyof typeof sources;
@@ -27,8 +27,10 @@ interface DamageEntry extends CatalogBook {
   _id: string;
   quantity: number;
   source: Source;
+  sourceDetail?: string;
   deductedFromMainStock: boolean;
   createdAt: string;
+  updatedAt: string;
 }
 
 const manualBook = '__manual__';
@@ -43,6 +45,9 @@ export function DamagePage() {
   const [bookName, setBookName] = useState('');
   const [quantity, setQuantity] = useState('');
   const [source, setSource] = useState<Source>('PRINTER');
+  const [sourceDetail, setSourceDetail] = useState('');
+  const [editing, setEditing] = useState<DamageEntry | null>(null);
+  const [deleting, setDeleting] = useState<DamageEntry | null>(null);
   const [deduct, setDeduct] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -103,32 +108,74 @@ export function DamagePage() {
     setBookName(book?.bookName ?? '');
   }
 
+  function resetForm() {
+    setEditing(null);
+    setBookSelection('');
+    setBookCode('');
+    setBookName('');
+    setQuantity('');
+    setSourceDetail('');
+    setDeduct(false);
+    setConfirming(false);
+    setAttempt(undefined);
+  }
+
+  function beginEdit(entry: DamageEntry) {
+    resetForm();
+    setEditing(entry);
+    setBookSelection(catalog.some((book) => book.bookCode === entry.bookCode && book.bookName === entry.bookName)
+      ? entry.bookCode : manualBook);
+    setBookCode(entry.bookCode);
+    setBookName(entry.bookName);
+    setQuantity(String(entry.quantity));
+    setSource(entry.source);
+    setSourceDetail(entry.sourceDetail ?? '');
+    setDeduct(entry.deductedFromMainStock);
+  }
+
+  async function removeEntry() {
+    if (!deleting || saving) return;
+    setSaving(true);
+    try {
+      await api.delete('/stock/damage/' + deleting._id, { data: { updatedAt: deleting.updatedAt } });
+      if (editing?._id === deleting._id) resetForm();
+      setDeleting(null);
+      if (entries.length === 1 && page > 1) setPage(page - 1);
+      setRevision((value) => value + 1);
+      toastSuccess('Damage entry deleted.');
+    } catch (error: any) {
+      setDeleting(null);
+      toastError(error.response?.data?.message || 'Could not delete this entry.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function save(confirmedDeduction: boolean) {
     const entry = {
       bookCode: bookCode.trim().toUpperCase(),
       bookName: bookName.trim(),
       quantity: Number(quantity),
       source,
+      sourceDetail: sourceDetail.trim(),
       deductFromMainStock: deduct,
       confirmedDeduction,
     };
-    const key = JSON.stringify(entry);
-    const entryId = attempt?.key === key ? attempt.id : crypto.randomUUID();
-    setAttempt({ key, id: entryId });
     setSaving(true);
 
     try {
-      await api.post('/stock/damage', { ...entry, entryId });
-      setBookSelection('');
-      setBookCode('');
-      setBookName('');
-      setQuantity('');
-      setDeduct(false);
-      setConfirming(false);
-      setAttempt(undefined);
-      setPage(1);
+      if (editing) {
+        await api.put('/stock/damage/' + editing._id, { ...entry, updatedAt: editing.updatedAt });
+      } else {
+        const key = JSON.stringify(entry);
+        const entryId = attempt?.key === key ? attempt.id : crypto.randomUUID();
+        setAttempt({ key, id: entryId });
+        await api.post('/stock/damage', { ...entry, entryId });
+        setPage(1);
+      }
+      resetForm();
       setRevision((value) => value + 1);
-      toastSuccess('Damage entry saved.');
+      toastSuccess(editing ? 'Damage entry updated.' : 'Damage entry saved.');
     } catch (error: any) {
       setConfirming(false);
       toastError(error.response?.data?.message || 'Could not save this entry. Please try again.');
@@ -144,7 +191,7 @@ export function DamagePage() {
       toastError('Enter the book code and book name.');
       return;
     }
-    if (deduct) {
+    if (deduct || editing?.deductedFromMainStock) {
       setConfirming(true);
     } else {
       void save(false);
@@ -205,13 +252,18 @@ export function DamagePage() {
               <input className={inputClass} type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required value={quantity} onChange={(event) => setQuantity(event.target.value)} />
             </label>
             <label className="space-y-1 text-sm font-medium">
-              <span>Damage source</span>
+              <span>Damage</span>
               <select className={inputClass} value={source} onChange={(event) => {
                 setSource(event.target.value as Source);
                 setDeduct(false);
               }}>
                 {Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
+            </label>
+            <label className="space-y-1 text-sm font-medium sm:col-span-2">
+              <span>Damage source</span>
+              <input className={inputClass} maxLength={250} value={sourceDetail}
+                onChange={(event) => setSourceDetail(event.target.value)} />
             </label>
           </div>
           {source !== 'COURIER' && (
@@ -220,7 +272,10 @@ export function DamagePage() {
               Do you want to deduct these books from main stock?
             </label>
           )}
-          <Button type="submit" isLoading={saving}>Save Damage Entry</Button>
+          <div className="flex gap-2">
+            <Button type="submit" isLoading={saving}>{editing ? 'Update Damage Entry' : 'Save Damage Entry'}</Button>
+            {editing && <Button type="button" variant="outline" onClick={resetForm}>Cancel Edit</Button>}
+          </div>
         </fieldset>
       </form>
 
@@ -239,7 +294,7 @@ export function DamagePage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
-                  {['Book code', 'Book name', 'Copies', 'Source', 'Main stock deduction', 'Date'].map((label) => (
+                  {['Book code', 'Book name', 'Copies', 'Damage', 'Damage source', 'Main stock deduction', 'Date', 'Actions'].map((label) => (
                     <th key={label} scope="col" className="whitespace-nowrap px-5 py-3 font-medium">{label}</th>
                   ))}
                 </tr>
@@ -251,8 +306,18 @@ export function DamagePage() {
                     <td className="px-5 py-3">{entry.bookName}</td>
                     <td className="px-5 py-3">{entry.quantity}</td>
                     <td className="px-5 py-3">{sources[entry.source]}</td>
+                    <td className="px-5 py-3 break-words">{entry.sourceDetail || '—'}</td>
                     <td className="px-5 py-3">{entry.deductedFromMainStock ? 'Yes' : 'No'}</td>
                     <td className="whitespace-nowrap px-5 py-3">{new Date(entry.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex gap-2">
+                        <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => {
+                          beginEdit(entry);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}>Edit</Button>
+                        <Button type="button" size="sm" variant="danger" disabled={saving} onClick={() => setDeleting(entry)}>Delete</Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -268,11 +333,27 @@ export function DamagePage() {
         )}
       </div>
 
-      <Modal isOpen={confirming} onClose={() => { if (!saving) setConfirming(false); }} title="Confirm Main Stock Deduction">
-        <p className="text-sm text-slate-700">Are you sure you want to deduct {quantity} copies of {bookCode.trim().toUpperCase()} from main stock?</p>
+      <Modal isOpen={deleting !== null} onClose={() => { if (!saving) setDeleting(null); }} title="Delete Damage Entry">
+        <p className="text-sm text-slate-700">Delete the damage entry for {deleting?.bookCode}?</p>
+        {deleting?.deductedFromMainStock && (
+          <p className="mt-2 text-sm text-slate-700">{deleting.quantity} copies will be restored to main stock.</p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="outline" disabled={saving} onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button variant="danger" isLoading={saving} onClick={() => void removeEntry()}>Delete Entry</Button>
+        </div>
+      </Modal>
+
+      <Modal isOpen={confirming} onClose={() => { if (!saving) setConfirming(false); }} title={editing ? "Confirm Main Stock Change" : "Confirm Main Stock Deduction"}>
+        <p className="text-sm text-slate-700">{editing?.deductedFromMainStock && (
+          <>The existing deduction is {editing.quantity} copies of {editing.bookCode}. </>
+        )}
+          {deduct
+            ? `Confirm a deduction of ${quantity} copies of ${bookCode.trim().toUpperCase()} for this entry?`
+            : 'Restore the existing deduction to main stock?'}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="outline" disabled={saving} onClick={() => setConfirming(false)}>Cancel</Button>
-          <Button isLoading={saving} onClick={() => void save(true)}>Deduct and Save</Button>
+          <Button isLoading={saving} onClick={() => void save(deduct)}>{editing ? 'Confirm and Save' : 'Deduct and Save'}</Button>
         </div>
       </Modal>
     </section>

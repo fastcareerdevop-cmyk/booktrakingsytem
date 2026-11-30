@@ -1,5 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { verifyCurrentPassword } from '../services/auth.service';
 import * as securityService from '../services/security.service';
 import { successResponse, errorResponse } from '../utils/response';
 
@@ -18,10 +19,15 @@ export async function setPin(req: AuthenticatedRequest, res: Response, next: Nex
       return errorResponse(res, 'Unauthorized', 'UNAUTHORIZED', 401);
     }
 
-    const { pin } = req.body;
+    const { pin, currentPassword } = req.body;
     if (!pin) {
       return errorResponse(res, '4-digit PIN is required', 'PIN_REQUIRED', 400);
     }
+
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return errorResponse(res, 'Current password is required', 'CURRENT_PASSWORD_REQUIRED', 400);
+    }
+    await verifyCurrentPassword(req.user.id, currentPassword);
 
     const result = await securityService.setSecurityPin(pin, {
       id: req.user.id,
