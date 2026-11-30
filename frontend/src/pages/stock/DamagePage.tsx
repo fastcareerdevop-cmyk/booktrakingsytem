@@ -16,6 +16,13 @@ interface CatalogBook {
   bookName: string;
 }
 
+interface AvailableStockPage {
+  data: {
+    books: CatalogBook[];
+    pagination: { totalPages: number };
+  };
+}
+
 interface DamageEntry extends CatalogBook {
   _id: string;
   quantity: number;
@@ -48,14 +55,29 @@ export function DamagePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get('/stock/damage/books', { signal: controller.signal })
-      .then(({ data }) => {
-        setCatalog(data.data);
+    async function loadCatalog() {
+      try {
+        const books: CatalogBook[] = [];
+        let page = 1;
+        let totalPages = 1;
+        do {
+          const { data } = await api.get<AvailableStockPage>('/stock/available', {
+            params: { page, limit: 100, sortBy: 'bookCode', sortOrder: 'asc' },
+            signal: controller.signal,
+          });
+          books.push(...data.data.books);
+          totalPages = data.data.pagination.totalPages;
+          page += 1;
+        } while (page <= totalPages);
+
+        if (controller.signal.aborted) return;
+        setCatalog(books);
         setCatalogStatus('ready');
-      })
-      .catch(() => {
+      } catch {
         if (!controller.signal.aborted) setCatalogStatus('error');
-      });
+      }
+    }
+    void loadCatalog();
     return () => controller.abort();
   }, []);
 
