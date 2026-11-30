@@ -28,6 +28,18 @@ export async function listDamageBooks(_req: AuthenticatedRequest, res: Response,
   }
 }
 
+export async function getDamageTotals(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const totals = await DamagedBook.aggregate<{ bookCode: string; quantity: number }>([
+      { $group: { _id: '$bookCode', quantity: { $sum: '$quantity' } } },
+      { $project: { _id: 0, bookCode: '$_id', quantity: 1 } },
+    ]);
+    return successResponse(res, 'Damage stock totals retrieved', totals);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function listDamage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const page = z.coerce.number().int().min(1).max(1_000_000).parse(req.query.page ?? 1);

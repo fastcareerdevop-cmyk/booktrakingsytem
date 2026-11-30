@@ -24,6 +24,7 @@ import {
   Truck,
   Package,
   PackagePlus,
+  PackageX,
   Clock,
   Calendar,
   Trash2,
@@ -38,6 +39,10 @@ export const AvailableStockPage: React.FC = () => {
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const { success, error } = useToast();
+
+  const [damageTotals, setDamageTotals] = useState<Map<string, number> | null>(null);
+  const [isDamageLoading, setIsDamageLoading] = useState(false);
+  const showDamageStock = isAdmin && damageTotals !== null;
 
   const [books, setBooks] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -94,6 +99,23 @@ export const AvailableStockPage: React.FC = () => {
   const [selectedMetricModal, setSelectedMetricModal] = useState<string | null>(null);
   const [metricModalData, setMetricModalData] = useState<any>(null);
   const [isMetricModalLoading, setIsMetricModalLoading] = useState<boolean>(false);
+
+  const toggleDamageStock = async () => {
+    if (showDamageStock) {
+      setDamageTotals(null);
+      return;
+    }
+
+    setIsDamageLoading(true);
+    try {
+      const { data } = await api.get<{ data: { bookCode: string; quantity: number }[] }>('/stock/damage/totals');
+      setDamageTotals(new Map(data.data.map(({ bookCode, quantity }) => [bookCode, quantity])));
+    } catch {
+      error('Could not load damage book stock. Please try again.');
+    } finally {
+      setIsDamageLoading(false);
+    }
+  };
 
   const handleOpenMetricModal = async (metricType: string) => {
     setSelectedMetricModal(metricType);
@@ -387,7 +409,7 @@ export const AvailableStockPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
             <button
               onClick={handleClearAllStock}
@@ -397,6 +419,20 @@ export const AvailableStockPage: React.FC = () => {
               <Trash2 size={14} />
               <span>Reset Stock Data</span>
             </button>
+          )}
+
+          {isAdmin && (
+            <Button
+              type="button"
+              variant={showDamageStock ? 'primary' : 'secondary'}
+              onClick={toggleDamageStock}
+              isLoading={isDamageLoading}
+              aria-pressed={showDamageStock}
+              className="text-xs font-semibold"
+              icon={<PackageX size={14} />}
+            >
+              Damage Book Stock
+            </Button>
           )}
 
           <Button
@@ -752,6 +788,9 @@ export const AvailableStockPage: React.FC = () => {
                   <th className="py-3 px-3 text-center font-black">Available Stock</th>
                   <th className="py-3 px-3 text-center font-bold text-amber-300">In Shelf (खुली)</th>
                   <th className="py-3 px-3 text-center font-bold text-indigo-300">In Packet (पैक्ड)</th>
+                  {showDamageStock && (
+                    <th scope="col" className="py-3 px-3 text-center text-rose-300">Damage Book Stock</th>
+                  )}
                   <th className="py-3 px-3 text-center">Status</th>
                   <th className="py-3 px-3">Last Restocked</th>
                   <th className="py-3 px-3 text-center">Action</th>
@@ -815,6 +854,11 @@ export const AvailableStockPage: React.FC = () => {
                           {b.inPacket || 0} copies
                         </span>
                       </td>
+                      {showDamageStock && (
+                        <td className="py-3 px-3 text-center font-semibold">
+                          {damageTotals?.get(b.bookCode) ?? 0} copies
+                        </td>
+                      )}
                       <td className="py-3 px-3 text-center">
                         {isOutOfStock ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300">
