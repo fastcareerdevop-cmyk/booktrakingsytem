@@ -21,6 +21,7 @@ import { SecurityPage } from './pages/admin/SecurityPage';
 import { BarcodeSheetPage } from './pages/BarcodeSheetPage';
 import { BarcodeSheetPage2 } from './pages/BarcodeSheetPage2';
 import { BarcodeCatalogPage } from './pages/BarcodeCatalogPage';
+import { DamagePage } from './pages/stock/DamagePage';
 import { InvertStockPage } from './pages/stock/InvertStockPage';
 import { AvailableStockPage } from './pages/stock/AvailableStockPage';
 import { PendingStockPage } from './pages/stock/PendingStockPage';
@@ -155,6 +156,7 @@ export const App: React.FC = () => {
               <Route path="preparation" element={<PreparationPage />} />
               <Route path="invert" element={<InvertStockPage />} />
               <Route path="available-stock" element={<AvailableStockPage />} />
+              <Route path="damage" element={<DamagePage />} />
               <Route path="pending-stock" element={<PendingStockPage />} />
               <Route path="dispatch-history" element={<DispatchHistoryPage />} />
               <Route path="failed-attempts" element={<FailedAttemptsPage />} />

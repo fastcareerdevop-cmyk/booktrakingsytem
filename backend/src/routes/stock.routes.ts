@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as stockController from '../controllers/stock.controller';
+import { addDamage, listDamage } from '../controllers/damage.controller';
 import { authenticate, requireRole } from '../middleware/auth';
 import { requireActiveAccess } from '../middleware/rbac';
 
@@ -19,6 +20,8 @@ const upload = multer({
 const router = Router();
 
 router.use(authenticate, requireActiveAccess());
+router.get('/damage', requireRole('ADMIN'), listDamage);
+router.post('/damage', requireRole('ADMIN'), addDamage);
 
 // Accessible by both ADMIN and EMPLOYEE
 router.get('/available', requireRole('ADMIN', 'EMPLOYEE'), stockController.getAvailableStock);
