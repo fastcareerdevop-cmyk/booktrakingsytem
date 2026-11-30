@@ -19,6 +19,15 @@ const entrySchema = z.object({
   { message: 'Main stock deductions require confirmation and are only available for printer damage and other damage.' }
 );
 
+export async function listDamageBooks(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const books = await BookStock.find({}, { _id: 0, bookCode: 1, bookName: 1 }).sort({ bookCode: 1 }).lean();
+    return successResponse(res, 'Damage book catalog retrieved', books);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function listDamage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const page = z.coerce.number().int().min(1).max(1_000_000).parse(req.query.page ?? 1);
