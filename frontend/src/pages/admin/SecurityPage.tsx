@@ -34,6 +34,7 @@ export const SecurityPage: React.FC = () => {
     updatedByUserName: null,
   });
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -80,9 +81,10 @@ export const SecurityPage: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const res = await api.post('/security/set-pin', { pin: cleanPin });
+      const res = await api.post('/security/set-pin', { pin: cleanPin, currentPassword });
       if (res.data.success) {
         toastSuccess('4-digit Security PIN updated successfully!');
+        setCurrentPassword('');
         setNewPin('');
         setConfirmPin('');
         fetchPinStatus();
@@ -187,6 +189,13 @@ export const SecurityPage: React.FC = () => {
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   </div>
                 </div>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Current admin password
+                  <input type="password" autoComplete="current-password" required value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </label>
 
                 <div className="pt-2">
                   <Button

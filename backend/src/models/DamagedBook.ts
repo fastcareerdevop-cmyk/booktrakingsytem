@@ -9,6 +9,7 @@ const damagedBookSchema = new Schema(
     bookName: { type: String, required: true },
     quantity: { type: Number, required: true, min: 1 },
     source: { type: String, enum: damageSources, required: true },
+    sourceDetail: { type: String, maxlength: 250 },
     deductedFromMainStock: { type: Boolean, required: true },
     recordedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },

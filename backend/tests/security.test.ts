@@ -119,7 +119,7 @@ describe('Admin Security PIN & Order Edit Integration Tests', () => {
       const res = await request(app)
         .post('/api/security/set-pin')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ pin: '123' }); // Only 3 digits
+        .send({ pin: '123', currentPassword: 'Admin@123' }); // Only 3 digits
 
       expect(res.status).toBe(400);
       expect(res.body.message).toContain('4 numeric digits');
@@ -129,7 +129,7 @@ describe('Admin Security PIN & Order Edit Integration Tests', () => {
       const res = await request(app)
         .post('/api/security/set-pin')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ pin: '4589' });
+        .send({ pin: '4589', currentPassword: 'Admin@123' });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);

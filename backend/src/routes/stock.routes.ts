@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as stockController from '../controllers/stock.controller';
-import { addDamage, getDamageTotals, listDamage, listDamageBooks } from '../controllers/damage.controller';
+import { addDamage, deleteDamage, editDamage, getDamageTotals, listDamage, listDamageBooks } from '../controllers/damage.controller';
 import { authenticate, requireRole } from '../middleware/auth';
 import { requireActiveAccess } from '../middleware/rbac';
 
@@ -24,6 +24,8 @@ router.get('/damage/totals', requireRole('ADMIN'), getDamageTotals);
 router.get('/damage/books', requireRole('ADMIN'), listDamageBooks);
 router.get('/damage', requireRole('ADMIN'), listDamage);
 router.post('/damage', requireRole('ADMIN'), addDamage);
+router.put('/damage/:id', requireRole('ADMIN'), editDamage);
+router.delete('/damage/:id', requireRole('ADMIN'), deleteDamage);
 
 // Accessible by both ADMIN and EMPLOYEE
 router.get('/available', requireRole('ADMIN', 'EMPLOYEE'), stockController.getAvailableStock);
