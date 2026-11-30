@@ -11,20 +11,27 @@ const sources = {
 };
 type Source = keyof typeof sources;
 
-interface DamageEntry {
-  _id: string;
+interface CatalogBook {
   bookCode: string;
   bookName: string;
+}
+
+interface DamageEntry extends CatalogBook {
+  _id: string;
   quantity: number;
   source: Source;
   deductedFromMainStock: boolean;
   createdAt: string;
 }
 
+const manualBook = '__manual__';
 const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm';
 
 export function DamagePage() {
   const { error: toastError, success: toastSuccess } = useToast();
+  const [catalog, setCatalog] = useState<CatalogBook[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [bookSelection, setBookSelection] = useState('');
   const [bookCode, setBookCode] = useState('');
   const [bookName, setBookName] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -41,6 +48,19 @@ export function DamagePage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    api.get('/stock/damage/books', { signal: controller.signal })
+      .then(({ data }) => {
+        setCatalog(data.data);
+        setCatalogStatus('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalogStatus('error');
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     setHistoryStatus('loading');
     api.get('/stock/damage', { params: { page }, signal: controller.signal })
       .then(({ data }) => {
@@ -53,6 +73,13 @@ export function DamagePage() {
       });
     return () => controller.abort();
   }, [page, revision]);
+
+  function selectBook(code: string) {
+    const book = catalog.find((item) => item.bookCode === code);
+    setBookSelection(code);
+    setBookCode(book?.bookCode ?? '');
+    setBookName(book?.bookName ?? '');
+  }
 
   async function save(confirmedDeduction: boolean) {
     const entry = {
@@ -70,6 +97,7 @@ export function DamagePage() {
 
     try {
       await api.post('/stock/damage', { ...entry, entryId });
+      setBookSelection('');
       setBookCode('');
       setBookName('');
       setQuantity('');
@@ -113,12 +141,43 @@ export function DamagePage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1 text-sm font-medium">
               <span>Book code</span>
-              <input className={inputClass} required maxLength={100} value={bookCode} onChange={(event) => setBookCode(event.target.value)} />
+              <select className={inputClass} required value={bookSelection} onChange={(event) => selectBook(event.target.value)}>
+                <option value="">Select book code</option>
+                {catalog.map((book) => (
+                  <option key={book.bookCode} value={book.bookCode}>{book.bookCode}</option>
+                ))}
+                <option value={manualBook}>Enter an unlisted book</option>
+              </select>
             </label>
             <label className="space-y-1 text-sm font-medium">
               <span>Book name</span>
-              <input className={inputClass} required maxLength={250} value={bookName} onChange={(event) => setBookName(event.target.value)} />
+              <select className={inputClass} required value={bookSelection} onChange={(event) => selectBook(event.target.value)}>
+                <option value="">Select book name</option>
+                {[...catalog]
+                  .sort((a, b) => a.bookName.localeCompare(b.bookName) || a.bookCode.localeCompare(b.bookCode))
+                  .map((book) => (
+                    <option key={book.bookCode} value={book.bookCode}>{book.bookName} ({book.bookCode})</option>
+                  ))}
+                <option value={manualBook}>Enter an unlisted book</option>
+              </select>
             </label>
+            {catalogStatus !== 'ready' && (
+              <p className="text-sm text-slate-600 sm:col-span-2" role="status">
+                {catalogStatus === 'loading' ? 'Loading books…' : 'Could not load the book catalog. You can enter the book manually.'}
+              </p>
+            )}
+            {bookSelection === manualBook && (
+              <>
+                <label className="space-y-1 text-sm font-medium">
+                  <span>Enter book code</span>
+                  <input className={inputClass} required maxLength={100} value={bookCode} onChange={(event) => setBookCode(event.target.value)} />
+                </label>
+                <label className="space-y-1 text-sm font-medium">
+                  <span>Enter book name</span>
+                  <input className={inputClass} required maxLength={250} value={bookName} onChange={(event) => setBookName(event.target.value)} />
+                </label>
+              </>
+            )}
             <label className="space-y-1 text-sm font-medium">
               <span>Damaged copies</span>
               <input className={inputClass} type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required value={quantity} onChange={(event) => setQuantity(event.target.value)} />
