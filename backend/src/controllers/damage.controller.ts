@@ -27,16 +27,16 @@ const editSchema = damageFields.merge(versionSchema).refine(deductionConfirmed, 
 async function adjustMainStock(bookCode: string, change: number, session?: ClientSession) {
   if (!change) return;
   const stock = await BookStock.updateOne(
-    change < 0 ? { bookCode, availableQuantity: { $gte: -change } } : { bookCode },
+    { bookCode },
     { $inc: { availableQuantity: change } },
     { session }
   );
   if (!stock.matchedCount) {
     throw Object.assign(new Error(change < 0
-      ? 'There are not enough copies of this book in main stock.'
+      ? 'This book is not registered in main stock, so its stock cannot be deducted.'
       : 'This book no longer exists in main stock, so its deduction cannot be reversed.'), {
       statusCode: 409,
-      code: change < 0 ? 'INSUFFICIENT_MAIN_STOCK' : 'MAIN_STOCK_BOOK_MISSING',
+      code: 'MAIN_STOCK_BOOK_MISSING',
     });
   }
 }
