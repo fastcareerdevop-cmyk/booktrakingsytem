@@ -31,6 +31,8 @@ import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 
+const stickerSheetInsets = '4mm 8mm';
+
 interface BookItem {
   id: string;
   bookCode: string;
@@ -514,7 +516,7 @@ export const BarcodeCatalogPage: React.FC = () => {
           <style>
             @page {
               size: A4 portrait;
-              margin: 4mm 4mm;
+              margin: ${stickerSheetInsets};
             }
             * { box-sizing: border-box; }
             body {
@@ -567,7 +569,7 @@ export const BarcodeCatalogPage: React.FC = () => {
               min-height: 297mm;
               margin: 0 auto;
               background: white;
-              padding: 4mm 4mm;
+              padding: ${stickerSheetInsets};
               box-shadow: 0 6px 20px rgba(0,0,0,0.35);
               border-radius: 2px;
               box-sizing: border-box;
@@ -576,7 +578,7 @@ export const BarcodeCatalogPage: React.FC = () => {
             /* ─── 5 Barcode Stickers Per Row, 18-19 Rows Per Column (Ultra Compact) ─── */
             .sticker-grid {
               display: grid;
-              grid-template-columns: repeat(5, 1fr);
+              grid-template-columns: repeat(5, minmax(0, 1fr));
               gap: 0.8mm 1.5mm;
               width: 100%;
             }
@@ -734,7 +736,7 @@ export const BarcodeCatalogPage: React.FC = () => {
           <style>
             @page {
               size: A4 portrait;
-              margin: 4mm 4mm;
+              margin: ${stickerSheetInsets};
             }
             * { box-sizing: border-box; }
             body {
@@ -835,7 +837,7 @@ export const BarcodeCatalogPage: React.FC = () => {
               min-height: 297mm;
               margin: 0 auto;
               background: white;
-              padding: 4mm 4mm;
+              padding: ${stickerSheetInsets};
               box-shadow: 0 6px 20px rgba(0,0,0,0.35);
               border-radius: 2px;
               box-sizing: border-box;
@@ -844,7 +846,7 @@ export const BarcodeCatalogPage: React.FC = () => {
             /* ─── 5 Barcode Stickers Per Row x 18-19 Rows (Ultra Compact - Zero Waste) ─── */
             .sticker-grid {
               display: grid;
-              grid-template-columns: repeat(5, 1fr);
+              grid-template-columns: repeat(5, minmax(0, 1fr));
               gap: 0.8mm 1.5mm;
               width: 100%;
             }
