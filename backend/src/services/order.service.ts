@@ -498,7 +498,7 @@ export async function getMonthlyDispatchReport(month: string) {
   });
 
   return Order.find({ _id: { $in: orderIds }, 'items.dispatchedQuantity': { $gt: 0 } })
-    .select('trackingId studentName weight -_id')
+    .select('trackingId studentName weight courierName -_id')
     .sort({ orderCode: 1 })
     .lean();
 }

@@ -22,6 +22,15 @@ interface DispatchReportModalProps {
   initialCourier?: string;
 }
 
+interface MonthlyOrder {
+  trackingId: string;
+  studentName: string;
+  weight?: string;
+  courierName?: string;
+}
+
+const standardCouriers = ['Trackon', 'DTDC', 'India Post', 'Delhivery'];
+
 // Helper to determine normalized courier name from explicit field or tracking number pattern
 export const getResolvedCourier = (order: any): string => {
   const c = (order.courierName || '').trim();
@@ -49,7 +58,10 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
   const [reportMonth, setReportMonth] = useState(() =>
     new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7)
   );
-  const [isExportingMonth, setIsExportingMonth] = useState(false);
+  const [showMonthlyReport, setShowMonthlyReport] = useState(false);
+  const [monthlyCourier, setMonthlyCourier] = useState('ALL');
+  const [monthlyOrders, setMonthlyOrders] = useState<MonthlyOrder[]>([]);
+  const [isLoadingMonth, setIsLoadingMonth] = useState(false);
   const [monthlyMessage, setMonthlyMessage] = useState('');
   const [selectedCourier, setSelectedCourier] = useState(initialCourier || 'ALL');
   const [filterSearch, setFilterSearch] = useState('');
@@ -85,6 +97,8 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       setSelectedCourier(initialCourier || 'ALL');
+      setMonthlyCourier(initialCourier || 'ALL');
+      setShowMonthlyReport(false);
       fetchReportData();
     }
     wasOpenRef.current = isOpen;
@@ -99,7 +113,7 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
 
   // Available couriers detected from loaded orders
   const availableCouriers = useMemo(() => {
-    const set = new Set<string>(['Trackon', 'DTDC', 'India Post', 'Delhivery']);
+    const set = new Set<string>(standardCouriers);
     orders.forEach((o) => {
       const c = getResolvedCourier(o);
       if (c && c !== 'Unassigned') set.add(c);
@@ -228,32 +242,51 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
     });
   }, [filteredOrders]);
 
-  const handleMonthlyReport = async () => {
-    setIsExportingMonth(true);
+  useEffect(() => {
+    if (!isOpen || !showMonthlyReport || !reportMonth) return;
+    const controller = new AbortController();
+    setIsLoadingMonth(true);
+    setMonthlyOrders([]);
     setMonthlyMessage('');
-    try {
-      const response = await api.get<{ data: { trackingId: string; studentName: string; weight?: string }[] }>(
-        '/orders/monthly-dispatch-report',
-        { params: { month: reportMonth } }
-      );
-      const monthlyOrders = response.data.data;
-      if (monthlyOrders.length === 0) {
-        setMonthlyMessage('No dispatches found for the selected month.');
-        return;
-      }
+    api.get<{ data: MonthlyOrder[] }>('/orders/monthly-dispatch-report', {
+      params: { month: reportMonth },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setMonthlyOrders(data.data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setMonthlyMessage('Could not load the monthly report. Please try again.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoadingMonth(false);
+    });
+    return () => controller.abort();
+  }, [isOpen, showMonthlyReport, reportMonth]);
 
+  const monthlyCouriers = Array.from(new Set([
+    ...standardCouriers,
+    ...monthlyOrders.map(getResolvedCourier),
+    ...(monthlyCourier === 'ALL' ? [] : [monthlyCourier]),
+  ])).sort((a, b) => a.localeCompare(b));
+  const monthlyRows = monthlyCourier === 'ALL'
+    ? monthlyOrders
+    : monthlyOrders.filter((order) => getResolvedCourier(order) === monthlyCourier);
+  const monthlyHeading = `Monthly Dispatch Report — ${monthlyCourier === 'ALL' ? 'All Couriers' : monthlyCourier} — ${reportMonth}`;
+  const monthlyColumns = ['Tracking ID', 'Name', 'Weight'];
+
+  const handleExportMonthlyReport = () => {
+    try {
       const sheet = XLSX.utils.aoa_to_sheet([
-        ['Tracking ID', 'Name', 'Weight'],
-        ...monthlyOrders.map(({ trackingId, studentName, weight }) => [trackingId, studentName, weight ?? '']),
+        [monthlyHeading],
+        monthlyColumns,
+        ...monthlyRows.map(({ trackingId, studentName, weight }) => [trackingId, studentName, weight ?? '']),
       ]);
+      sheet['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 2 } }];
       sheet['!cols'] = [{ wch: 24 }, { wch: 32 }, { wch: 14 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, sheet, 'Monthly Report');
-      XLSX.writeFile(workbook, `dispatch-report-${reportMonth}.xlsx`);
+      const courierSlug = monthlyCourier === 'ALL' ? 'all-couriers' : monthlyCourier.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      XLSX.writeFile(workbook, `dispatch-report-${reportMonth}-${courierSlug}.xlsx`);
     } catch {
       setMonthlyMessage('Could not download the monthly report. Please try again.');
-    } finally {
-      setIsExportingMonth(false);
     }
   };
 
@@ -629,7 +662,7 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
                 Courier Dispatch Report & Manifest (डिस्पैच रिपोर्ट)
               </h2>
               <p className="text-xs text-red-100 font-medium">
-                2-part side-by-side view to eliminate blank space, grouped by courier with handover signatures
+                {showMonthlyReport ? 'Monthly dispatches by courier' : '2-part side-by-side view to eliminate blank space, grouped by courier with handover signatures'}
               </p>
             </div>
           </div>
@@ -642,7 +675,8 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
           </button>
         </div>
 
-        {/* Filters Toolbar */}
+        {!showMonthlyReport && (
+        /* Filters Toolbar */
         <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
             
@@ -736,31 +770,74 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
           </div>
         </div>
 
+        )}
+
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+          {showMonthlyReport && (
+            <button type="button" onClick={() => setShowMonthlyReport(false)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+              Daily Manifest
+            </button>
+          )}
           <label htmlFor="dispatch-report-month" className="text-xs font-bold text-slate-600">Report month</label>
           <input
             id="dispatch-report-month"
             type="month"
             value={reportMonth}
-            disabled={isExportingMonth}
             onChange={(event) => {
               setReportMonth(event.target.value);
+              setMonthlyOrders([]);
               setMonthlyMessage('');
             }}
             className="rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
           />
-          <button
-            type="button"
-            onClick={handleMonthlyReport}
-            disabled={!reportMonth || isExportingMonth}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            {isExportingMonth ? 'Preparing report…' : 'Monthly Report'}
-          </button>
-          <span role="status" className="text-xs text-slate-600">{monthlyMessage}</span>
+          {showMonthlyReport ? (
+            <>
+              <label htmlFor="monthly-report-courier" className="text-xs font-bold text-slate-600">Monthly courier</label>
+              <select
+                id="monthly-report-courier"
+                value={monthlyCourier}
+                onChange={(event) => setMonthlyCourier(event.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
+              >
+                <option value="ALL">All Couriers</option>
+                {monthlyCouriers.map((courier) => <option key={courier}>{courier}</option>)}
+              </select>
+              <button type="button" onClick={handleExportMonthlyReport} disabled={isLoadingMonth || monthlyRows.length === 0} className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                <Download className="h-4 w-4" /> Download Monthly Excel
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setShowMonthlyReport(true)} disabled={!reportMonth} className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+              Monthly Report
+            </button>
+          )}
         </div>
 
+        {showMonthlyReport ? (
+          <section className="min-h-0 flex-1 overflow-auto px-4 py-4" aria-labelledby="monthly-report-title">
+            <h3 id="monthly-report-title" className="text-sm font-bold text-slate-900">{monthlyHeading}</h3>
+            <p role="status" className="my-2 text-xs text-slate-600">
+              {!reportMonth ? 'Select a month.' : isLoadingMonth ? 'Loading monthly report…' : monthlyMessage || `${monthlyRows.length} dispatches`}
+            </p>
+            {monthlyRows.length > 0 && !isLoadingMonth && (
+              <table aria-labelledby="monthly-report-title" className="w-full border-collapse text-left text-xs text-slate-700">
+                <thead className="bg-slate-100">
+                  <tr>{monthlyColumns.map((column) => <th key={column} scope="col" className="px-3 py-2">{column}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {monthlyRows.map(({ trackingId, studentName, weight }, index) => (
+                    <tr key={`${trackingId}-${index}`} className="border-b border-slate-100">
+                      <td className="px-3 py-2 font-mono">{trackingId}</td>
+                      <td className="px-3 py-2">{studentName}</td>
+                      <td className="px-3 py-2">{weight ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        ) : (
+        <>
         {/* Summary Statistics Banner */}
         <div className="px-6 py-2.5 bg-red-50/70 border-b border-red-100 flex flex-wrap items-center justify-between text-xs font-medium text-slate-700 gap-3">
           <div className="flex flex-wrap items-center gap-4">
@@ -981,6 +1058,9 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
             </button>
           </div>
         </div>
+
+        </>
+        )}
 
       </div>
     </div>
