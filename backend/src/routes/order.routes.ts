@@ -11,6 +11,7 @@ router.get('/outgoing', requireRole('ADMIN', 'EMPLOYEE'), orderController.getOut
 
 // Barcode sheet — all orders with productCode + bookCodes for print/download (Admin & Employee)
 router.get('/barcode-sheet', requireRole('ADMIN', 'EMPLOYEE'), orderController.getBarcodeSheet);
+router.get('/monthly-dispatch-report', requireRole('ADMIN', 'EMPLOYEE'), orderController.getMonthlyDispatchReport);
 
 // Clear all orders and dispatch history (Admin only)
 router.post('/clear-all', requireRole('ADMIN'), orderController.clearAllOrders);

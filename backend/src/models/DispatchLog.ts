@@ -9,6 +9,7 @@ export interface IDispatchLog extends Document {
   dispatchedAt: Date;
   requestId?: string;
   result: string;
+  action?: string;
   createdAt: Date;
 }
 
@@ -22,6 +23,7 @@ const DispatchLogSchema = new Schema<IDispatchLog>(
     dispatchedAt: { type: Date, default: Date.now, index: true },
     requestId: { type: String, unique: true, sparse: true },
     result: { type: String, default: 'SUCCESS' },
+    action: { type: String },
   },
   {
     timestamps: true,

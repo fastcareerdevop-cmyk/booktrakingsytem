@@ -112,6 +112,19 @@ export async function getOrderItems(req: AuthenticatedRequest, res: Response, ne
   }
 }
 
+export async function getMonthlyDispatchReport(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const { month } = req.query;
+    if (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) {
+      return errorResponse(res, 'Select a month in YYYY-MM format', 'INVALID_MONTH', 400);
+    }
+    const report = await orderService.getMonthlyDispatchReport(month);
+    return successResponse(res, 'Monthly dispatch report retrieved', report);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getBarcodeSheet(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const { batchId, search, courier, date, startDate, endDate, status } = req.query;

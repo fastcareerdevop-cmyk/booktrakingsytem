@@ -485,6 +485,24 @@ export async function getDashboardSummary() {
 
 // ─── Barcode Sheet Data ───────────────────────────────────────────────────────
 // Returns all orders with productCode + bookCodes for barcode print/download page
+export async function getMonthlyDispatchReport(month: string) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  // Midnight in Asia/Kolkata, with an exclusive start of the following month.
+  const start = new Date(Date.UTC(year, monthNumber - 1, 1, 0, -330));
+  const end = new Date(Date.UTC(year, monthNumber, 1, 0, -330));
+
+  const orderIds = await DispatchLog.distinct('orderId', {
+    dispatchedAt: { $gte: start, $lt: end },
+    result: 'SUCCESS',
+    action: { $ne: 'CANCELLED_AND_RESTOCKED' },
+  });
+
+  return Order.find({ _id: { $in: orderIds }, 'items.dispatchedQuantity': { $gt: 0 } })
+    .select('trackingId studentName weight -_id')
+    .sort({ orderCode: 1 })
+    .lean();
+}
+
 export async function getBarcodeSheetData(params: {
   batchId?: string;
   search?: string;
