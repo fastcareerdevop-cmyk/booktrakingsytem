@@ -46,6 +46,11 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
   initialCourier = 'ALL',
 }) => {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [reportMonth, setReportMonth] = useState(() =>
+    new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 7)
+  );
+  const [isExportingMonth, setIsExportingMonth] = useState(false);
+  const [monthlyMessage, setMonthlyMessage] = useState('');
   const [selectedCourier, setSelectedCourier] = useState(initialCourier || 'ALL');
   const [filterSearch, setFilterSearch] = useState('');
   const [onlyCompleted, setOnlyCompleted] = useState(true);
@@ -222,6 +227,35 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
       };
     });
   }, [filteredOrders]);
+
+  const handleMonthlyReport = async () => {
+    setIsExportingMonth(true);
+    setMonthlyMessage('');
+    try {
+      const response = await api.get<{ data: { trackingId: string; studentName: string; weight?: string }[] }>(
+        '/orders/monthly-dispatch-report',
+        { params: { month: reportMonth } }
+      );
+      const monthlyOrders = response.data.data;
+      if (monthlyOrders.length === 0) {
+        setMonthlyMessage('No dispatches found for the selected month.');
+        return;
+      }
+
+      const sheet = XLSX.utils.aoa_to_sheet([
+        ['Tracking ID', 'Name', 'Weight'],
+        ...monthlyOrders.map(({ trackingId, studentName, weight }) => [trackingId, studentName, weight ?? '']),
+      ]);
+      sheet['!cols'] = [{ wch: 24 }, { wch: 32 }, { wch: 14 }];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, sheet, 'Monthly Report');
+      XLSX.writeFile(workbook, `dispatch-report-${reportMonth}.xlsx`);
+    } catch {
+      setMonthlyMessage('Could not download the monthly report. Please try again.');
+    } finally {
+      setIsExportingMonth(false);
+    }
+  };
 
   // Export to Excel (.xlsx) - Grouped by Courier in 2 Parts Side-by-Side with Signatures
   const handleExportExcel = () => {
@@ -700,6 +734,31 @@ export const DispatchReportModal: React.FC<DispatchReportModalProps> = ({
               <span>Print Manifest (Sign Sheet)</span>
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+          <label htmlFor="dispatch-report-month" className="text-xs font-bold text-slate-600">Report month</label>
+          <input
+            id="dispatch-report-month"
+            type="month"
+            value={reportMonth}
+            disabled={isExportingMonth}
+            onChange={(event) => {
+              setReportMonth(event.target.value);
+              setMonthlyMessage('');
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800"
+          />
+          <button
+            type="button"
+            onClick={handleMonthlyReport}
+            disabled={!reportMonth || isExportingMonth}
+            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            {isExportingMonth ? 'Preparing report…' : 'Monthly Report'}
+          </button>
+          <span role="status" className="text-xs text-slate-600">{monthlyMessage}</span>
         </div>
 
         {/* Summary Statistics Banner */}
