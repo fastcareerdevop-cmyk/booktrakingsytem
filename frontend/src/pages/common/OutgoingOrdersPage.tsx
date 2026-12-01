@@ -127,7 +127,7 @@ export const OutgoingOrdersPage: React.FC = () => {
   const [trackingMatchStatus, setTrackingMatchStatus] = useState<'idle' | 'matched' | 'mismatch'>('idle');
   const [trackingErrorMessage, setTrackingErrorMessage] = useState('');
   const trackingInputRef = useRef<HTMLInputElement>(null);
-  const [matchCountdown, setMatchCountdown] = useState(3);
+  const [matchCountdown, setMatchCountdown] = useState(1);
   const matchTimerRef = useRef<any>(null);
   const [isCancellingDispatch, setIsCancellingDispatch] = useState(false);
   const recentlyCompletedCodesRef = useRef<Map<string, number>>(new Map());
@@ -226,7 +226,7 @@ export const OutgoingOrdersPage: React.FC = () => {
     setTrackingInput('');
     setTrackingMatchStatus('idle');
     setTrackingErrorMessage('');
-    setMatchCountdown(3);
+    setMatchCountdown(1);
     lastScannedOrderRef.current = null;
     setLastScannedOrder(null);
     setScanResult({ type: null, message: '' });
@@ -305,7 +305,7 @@ export const OutgoingOrdersPage: React.FC = () => {
 
         setTrackingMatchStatus('matched');
         setTrackingErrorMessage('');
-        setMatchCountdown(3);
+        setMatchCountdown(1);
 
         // Register all codes of this completed order so any subsequent re-scan is ignored!
         const expTrack = completedTrackingIdRef.current || completedTrackingId || '';
@@ -338,7 +338,7 @@ export const OutgoingOrdersPage: React.FC = () => {
           speakVoiceAnnouncement('Tracking ID matched successfully! Order fulfilled and stock deducted. Next order, please.');
         }
 
-        // Show screen for exactly 5 seconds before automatically moving to next order
+        // Show the success screen for one second before automatically moving to next order
         matchTimerRef.current = setInterval(() => {
           setMatchCountdown((prev) => {
             if (prev <= 1) {
@@ -437,7 +437,7 @@ export const OutgoingOrdersPage: React.FC = () => {
       scanInputRef.current.value = '';
     }
 
-    // 1. If currently in 5s celebration countdown after tracking ID match, IGNORE ALL SCANS!
+    // 1. If currently in celebration countdown after tracking ID match, IGNORE ALL SCANS!
     if (trackingMatchStatus === 'matched') {
       return;
     }

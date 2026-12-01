@@ -63,7 +63,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
   const [trackingMatchStatus, setTrackingMatchStatus] = useState<'idle' | 'matched' | 'mismatch'>('idle');
   const [trackingErrorMessage, setTrackingErrorMessage] = useState('');
   const trackingInputRef = useRef<HTMLInputElement>(null);
-  const [matchCountdown, setMatchCountdown] = useState(3);
+  const [matchCountdown, setMatchCountdown] = useState(1);
   const matchTimerRef = useRef<any>(null);
   const [isCancellingDispatch, setIsCancellingDispatch] = useState(false);
   const recentlyCompletedCodesRef = useRef<Map<string, number>>(new Map());
@@ -121,7 +121,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
     setTrackingInput('');
     setTrackingMatchStatus('idle');
     setTrackingErrorMessage('');
-    setMatchCountdown(3);
+    setMatchCountdown(1);
 
     if (hasNextOrder && onProceedNextOrder) {
       onProceedNextOrder();
@@ -190,7 +190,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
         }
         setTrackingMatchStatus('matched');
         setTrackingErrorMessage('');
-        setMatchCountdown(3);
+        setMatchCountdown(1);
 
         // Register completed order codes
         const now = Date.now();
@@ -207,7 +207,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
           speakVoiceAnnouncement('Tracking ID matched successfully! Order fulfilled and stock deducted.');
         }
 
-        // Show screen for exactly 5 seconds before automatically moving to next order
+        // Show the success screen for one second before automatically moving to next order
         matchTimerRef.current = setInterval(() => {
           setMatchCountdown((prev) => {
             if (prev <= 1) {
