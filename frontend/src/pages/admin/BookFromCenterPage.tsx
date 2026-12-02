@@ -19,9 +19,13 @@ interface Dispatch {
 interface History { rows: Dispatch[]; page: number; limit: number; total: number; copies: number }
 
 const recipients = { STUDENT: 'Student', FACULTY: 'Faculty', OTHER: 'Other' };
-const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
+const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 [&:required:invalid]:border-red-500';
 const primaryButton = 'rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const secondaryButton = 'rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-50';
+
+function RequiredMark() {
+  return <span className="ml-1 font-semibold text-red-600" aria-hidden="true">*</span>;
+}
 
 function errorMessage(error: unknown, fallback: string) {
   const data = (error as { response?: { data?: { message?: string; details?: { message?: string }[] } } })?.response?.data;
@@ -139,7 +143,7 @@ export function BookFromCenterPage() {
       <form onSubmit={dispatch} className="rounded-xl border border-slate-200 bg-white p-5">
         <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Recipient type
+            Recipient type<RequiredMark />
             <select className={inputClass} value={recipient} required onChange={(event) => setRecipient(event.target.value as Recipient)}>
               <option value="">Select recipient type</option>
               {Object.entries(recipients).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -147,24 +151,24 @@ export function BookFromCenterPage() {
           </label>
           {recipient && <>
             <label className="text-sm font-medium">
-              Name
+              Name<RequiredMark />
               <input className={inputClass} required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} />
             </label>
             <label className="text-sm font-medium">
-              Email {contactRequired ? '' : '(optional)'}
+              Email {contactRequired ? <RequiredMark /> : '(optional)'}
               <input className={inputClass} type="email" required={contactRequired} maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
             </label>
             <label className="text-sm font-medium">
-              Mobile number {contactRequired ? '' : '(optional)'}
+              Mobile number {contactRequired ? <RequiredMark /> : '(optional)'}
               <input className={inputClass} type="tel" required={contactRequired} maxLength={30} value={mobile} onChange={(event) => setMobile(event.target.value)} />
             </label>
             <label className="text-sm font-medium sm:col-span-2">
-              Remark
+              Remark<RequiredMark />
               <textarea className={inputClass} required maxLength={1000} rows={2} value={remark} onChange={(event) => setRemark(event.target.value)} />
             </label>
             <label className="text-sm font-medium">
-              Dispatch item
-              <select className={inputClass} value={itemType} onChange={(event) => {
+              Dispatch item<RequiredMark />
+              <select className={inputClass} required value={itemType} onChange={(event) => {
                 setItemType(event.target.value as ItemType);
                 setCode('');
                 setProductId('');
@@ -174,8 +178,8 @@ export function BookFromCenterPage() {
               </select>
             </label>
             <label className="text-sm font-medium">
-              {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}
-              <select className={inputClass} value={itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? ''}
+              {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}<RequiredMark />
+              <select className={inputClass} required value={itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? ''}
                 onChange={(event) => {
                   const value = event.target.value;
                   const product = itemType === 'PRODUCT' ? activeProducts.find((entry) => entry.id === value) : undefined;
@@ -189,7 +193,7 @@ export function BookFromCenterPage() {
               </select>
             </label>
             <label className="text-sm font-medium">
-              Scan or type {itemType === 'PRODUCT' ? 'product code' : 'book code'}
+              Or scan or type {itemType === 'PRODUCT' ? 'product code' : 'book code'}
               <input className={inputClass} required maxLength={128} value={code} autoComplete="off"
                 onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
                 onChange={(event) => { setCode(event.target.value); setProductId(''); }} />
@@ -198,7 +202,7 @@ export function BookFromCenterPage() {
               <p className="text-sm text-amber-800 sm:col-span-2">Multiple products use this code. Select the exact product from the dropdown.</p>
             )}
             <label className="text-sm font-medium">
-              {itemType === 'PRODUCT' ? 'Number of bundles' : 'Number of copies'}
+              {itemType === 'PRODUCT' ? 'Number of bundles' : 'Number of copies'}<RequiredMark />
               <input className={inputClass} type="number" required min={1} max={1000} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
             </label>
             {catalog && cleanCode && (itemType === 'BOOK' ? !selectedBook : !matchingProducts.length) &&
