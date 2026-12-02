@@ -1,3 +1,4 @@
+import { BookFromCenterPage } from './pages/admin/BookFromCenterPage';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -157,6 +158,7 @@ export const App: React.FC = () => {
               <Route path="preparation" element={<PreparationPage />} />
               <Route path="invert" element={<InvertStockPage />} />
               <Route path="available-stock" element={<AvailableStockPage />} />
+              <Route path="book-from-center" element={<BookFromCenterPage />} />
               <Route path="damage" element={<DamagePage />} />
               <Route path="pending-stock" element={<PendingStockPage />} />
               <Route path="dispatch-history" element={<DispatchHistoryPage />} />
