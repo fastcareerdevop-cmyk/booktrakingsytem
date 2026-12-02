@@ -63,12 +63,12 @@ export async function dispatchFromCenter(userId: string, input: DispatchInput) {
       const books = [];
       for (const bookCode of bookCodes) {
         const stock = await BookStock.findOneAndUpdate(
-          { bookCode, isActive: { $ne: false }, availableQuantity: { $gte: details.quantity } },
+          { bookCode, isActive: { $ne: false } },
           { $inc: { availableQuantity: -details.quantity, totalDispatched: details.quantity } },
           { new: true, session },
         );
         if (!stock) {
-          throw { statusCode: 409, code: 'INSUFFICIENT_STOCK', message: `Book ${bookCode} is inactive, missing, or has insufficient stock for ${details.quantity} copies.` };
+          throw { statusCode: 409, code: 'BOOK_UNAVAILABLE', message: `Book ${bookCode} is missing from the stock catalog or inactive.` };
         }
         books.push({ bookCode, bookName: stock.bookName, quantity: details.quantity, remainingStock: stock.availableQuantity });
       }
