@@ -675,7 +675,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             .student p strong { color: #334155; font-family: monospace; }
             .student .course { margin-top: 1px; color: #334155; font-size: 12px; font-weight: 700; line-height: 1.05; }
             .student .product-code { color: #4338ca; font-family: monospace; font-size: 11px; line-height: 1.05; overflow-wrap: anywhere; }
-            .student .product-code span { color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
+            .student .product-code span { display: block; color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
             .student .product-code strong { color: inherit; font-size: 16.5px; }
             @media print {
               body { padding: 0; }
