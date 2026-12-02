@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import {
@@ -66,16 +66,27 @@ export const StockDispatchHistoryModal: React.FC<Props> = ({ isOpen, onClose }) 
   const [bookSearch, setBookSearch] = useState('');
   const [expandedBook, setExpandedBook] = useState<string | null>(null);
 
+  const [loadedDate, setLoadedDate] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const historyRequest = useRef(0);
+
   const fetchHistory = async (date: string) => {
+    const request = ++historyRequest.current;
     setLoading(true);
+    setLoadedDate(null);
+    setPdfError('');
     try {
       const params = new URLSearchParams({ date });
       const res = await api.get(`/dispatch/stock-history?${params}`);
-      if (res.data.success) setData(res.data.data);
+      if (request === historyRequest.current && res.data.success) {
+        setData(res.data.data);
+        setLoadedDate(date);
+      }
     } catch (err: any) {
       console.error('Failed to load stock history:', err);
     } finally {
-      setLoading(false);
+      if (request === historyRequest.current) setLoading(false);
     }
   };
 
@@ -151,6 +162,71 @@ export const StockDispatchHistoryModal: React.FC<Props> = ({ isOpen, onClose }) 
     return { label: 'In Stock', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300', icon: <CheckCircle2 size={11} /> };
   };
 
+  const canDownloadPdf = Boolean(data && loadedDate === selectedDate && !loading && !exportingPdf);
+
+  const handleDownloadPdf = async () => {
+    if (!data || !canDownloadPdf) return;
+
+    setExportingPdf(true);
+    setPdfError('');
+    try {
+      const [{ jsPDF }, { autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
+      const pdf = new jsPDF({ orientation: 'landscape' });
+      pdf.setFontSize(18);
+      pdf.text('Stock Dispatch History', 14, 18);
+      pdf.setFontSize(11);
+      pdf.text(data.dateLabel, 14, 26);
+      pdf.text(
+        `Daily totals: ${data.totalBooksDispatched} dispatched | ${data.totalOrdersProcessed} orders processed | ${data.uniqueBookTitles} book titles`,
+        14,
+        34,
+      );
+
+      autoTable(pdf, {
+        startY: 41,
+        head: [['Book Code', 'Book Name', 'Product Code', 'Opening Stock', 'Dispatched', 'Closing Stock', 'Status', 'Orders']],
+        body: filteredRows.map((row) => [
+          row.bookCode,
+          row.bookName,
+          row.productCode || '-',
+          row.openingStock,
+          row.totalDispatchedToday,
+          row.closingStock,
+          getStockStatus(row.closingStock).label,
+          row.dispatches.length,
+        ]),
+        showHead: 'everyPage',
+        rowPageBreak: 'avoid',
+        styles: { fontSize: 9, overflow: 'linebreak' },
+        headStyles: { fillColor: [15, 23, 42] },
+      });
+      if (!filteredRows.length) pdf.text('No matching book titles.', 14, 58);
+
+      pdf.save(`Stock_Dispatch_History_${selectedDate}.pdf`);
+    } catch (err) {
+      console.error('Failed to download stock history PDF:', err);
+      setPdfError('PDF download failed. Please try again.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const pdfButton = (mobile: boolean) => (
+    <button
+      type="button"
+      onClick={handleDownloadPdf}
+      disabled={!canDownloadPdf}
+      aria-label="Download PDF"
+      className={`${mobile ? 'inline-flex sm:hidden' : 'hidden sm:inline-flex'} items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
+    >
+      <Download size={13} />
+      <span>{exportingPdf ? 'Preparing…' : mobile ? 'PDF' : 'Download PDF'}</span>
+    </button>
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl max-w-5xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[94vh]">
@@ -177,6 +253,7 @@ export const StockDispatchHistoryModal: React.FC<Props> = ({ isOpen, onClose }) 
                 <span>Export Excel</span>
               </button>
             )}
+            {data && pdfButton(false)}
             <button
               onClick={() => fetchHistory(selectedDate)}
               disabled={loading}
@@ -394,6 +471,8 @@ export const StockDispatchHistoryModal: React.FC<Props> = ({ isOpen, onClose }) 
           )}
         </div>
 
+        {pdfError && <p role="alert" className="px-5 py-2 text-sm text-rose-700">{pdfError}</p>}
+
         {/* ─── Footer ─── */}
         <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
           <div className="text-slate-500 font-medium">
@@ -410,6 +489,7 @@ export const StockDispatchHistoryModal: React.FC<Props> = ({ isOpen, onClose }) 
                 <span>Excel</span>
               </button>
             )}
+            {data && pdfButton(true)}
             <button
               onClick={onClose}
               className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold cursor-pointer transition-colors"
