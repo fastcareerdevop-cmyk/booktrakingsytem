@@ -19,13 +19,9 @@ interface Dispatch {
 interface History { rows: Dispatch[]; page: number; limit: number; total: number; copies: number }
 
 const recipients = { STUDENT: 'Student', FACULTY: 'Faculty', OTHER: 'Other' };
-const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 [&:required:invalid]:border-red-500';
+const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 const primaryButton = 'rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const secondaryButton = 'rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-50';
-
-function RequiredMark() {
-  return <span className="ml-1 font-semibold text-red-600" aria-hidden="true">*</span>;
-}
 
 function errorMessage(error: unknown, fallback: string) {
   const data = (error as { response?: { data?: { message?: string; details?: { message?: string }[] } } })?.response?.data;
@@ -46,6 +42,7 @@ export function BookFromCenterPage() {
   const [catalogError, setCatalogError] = useState('');
   const [catalogReload, setCatalogReload] = useState(0);
   const [status, setStatus] = useState('');
+  const [attempted, setAttempted] = useState(false);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<History>();
@@ -99,9 +96,41 @@ export function BookFromCenterPage() {
   const stockByCode = new Map(activeBooks.map((book) => [book.bookCode, book]));
   const contactRequired = recipient !== 'FACULTY';
 
+  const copies = Number(quantity);
+  const emailValue = email.trim();
+  const mobileValue = mobile.trim();
+  const errors = {
+    recipient: recipient ? '' : 'Select a recipient type.',
+    name: name.trim() ? '' : 'Name is required.',
+    email: !emailValue ? (contactRequired ? 'Email is required.' : '')
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ? '' : 'Enter a valid email address.',
+    mobile: !mobileValue ? (contactRequired ? 'Mobile number is required.' : '')
+      : /^\+?[\d\s()-]+$/.test(mobileValue) && /^\d{7,15}$/.test(mobileValue.replace(/\D/g, ''))
+        ? '' : 'Enter a valid mobile number.',
+    remark: remark.trim() ? '' : 'Remark is required.',
+    code: ready ? '' : !cleanCode ? `Choose or enter a ${itemType === 'PRODUCT' ? 'product' : 'book'} code.`
+      : matchingProducts.length > 1 && itemType === 'PRODUCT' ? 'Choose the exact product from the dropdown.'
+        : 'Choose an active code from the catalog.',
+    quantity: !quantity.trim() ? 'Quantity is required.'
+      : Number.isInteger(copies) && copies >= 1 && copies <= 1000 ? '' : 'Enter a whole quantity from 1 to 1000.',
+  };
+  const fieldError = (name: keyof typeof errors) => attempted && errors[name] && (
+    <span id={`center-error-${name}`} className="mt-1 block text-sm font-normal text-red-700" role="alert">
+      {errors[name]}
+    </span>
+  );
+  const fieldErrorProps = (name: keyof typeof errors) => ({
+    'aria-invalid': attempted && Boolean(errors[name]) || undefined,
+    'aria-describedby': attempted && errors[name] ? `center-error-${name}` : undefined,
+  });
+
   const dispatch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (inProgress.current || !ready || !recipient || !name.trim() || !remark.trim()) return;
+    if (inProgress.current) return;
+    setAttempted(true);
+    setFormError('');
+    setStatus('');
+    if (!recipient || Object.values(errors).some(Boolean)) return;
     const fields = {
       recipientType: recipient, name: name.trim(), email: email.trim(), mobile: mobile.trim(),
       remark: remark.trim(), itemType, code: cleanCode, quantity: Number(quantity),
@@ -111,13 +140,12 @@ export function BookFromCenterPage() {
     if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     inProgress.current = true;
     setSaving(true);
-    setFormError('');
-    setStatus('');
     try {
       const { data } = await api.post('/center-dispatches', { ...fields, requestId: pending.current.id });
       const books: IssuedBook[] = data.data.books;
       setStatus(`Dispatched ${books.reduce((sum, book) => sum + book.quantity, 0)} copies from main stock.`);
       pending.current = undefined;
+      setAttempted(false);
       setName('');
       setEmail('');
       setMobile('');
@@ -140,34 +168,42 @@ export function BookFromCenterPage() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold text-slate-900">Book from Center</h1>
-      <form onSubmit={dispatch} className="rounded-xl border border-slate-200 bg-white p-5">
+      <form noValidate onSubmit={dispatch} className="rounded-xl border border-slate-200 bg-white p-5">
         <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Recipient type<RequiredMark />
-            <select className={inputClass} value={recipient} required onChange={(event) => setRecipient(event.target.value as Recipient)}>
+            Recipient type
+            <select className={inputClass} value={recipient} required {...fieldErrorProps('recipient')} onChange={(event) => {
+              setRecipient(event.target.value as Recipient);
+              setAttempted(false);
+            }}>
               <option value="">Select recipient type</option>
               {Object.entries(recipients).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
+            {fieldError('recipient')}
           </label>
           {recipient && <>
             <label className="text-sm font-medium">
-              Name<RequiredMark />
-              <input className={inputClass} required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} />
+              Name
+              <input className={inputClass} required maxLength={160} {...fieldErrorProps('name')} value={name} onChange={(event) => setName(event.target.value)} />
+              {fieldError('name')}
             </label>
             <label className="text-sm font-medium">
-              Email {contactRequired ? <RequiredMark /> : '(optional)'}
-              <input className={inputClass} type="email" required={contactRequired} maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
+              Email {contactRequired ? '' : '(optional)'}
+              <input className={inputClass} type="email" required={contactRequired} maxLength={254} {...fieldErrorProps('email')} value={email} onChange={(event) => setEmail(event.target.value)} />
+              {fieldError('email')}
             </label>
             <label className="text-sm font-medium">
-              Mobile number {contactRequired ? <RequiredMark /> : '(optional)'}
-              <input className={inputClass} type="tel" required={contactRequired} maxLength={30} value={mobile} onChange={(event) => setMobile(event.target.value)} />
+              Mobile number {contactRequired ? '' : '(optional)'}
+              <input className={inputClass} type="tel" required={contactRequired} maxLength={30} {...fieldErrorProps('mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} />
+              {fieldError('mobile')}
             </label>
             <label className="text-sm font-medium sm:col-span-2">
-              Remark<RequiredMark />
-              <textarea className={inputClass} required maxLength={1000} rows={2} value={remark} onChange={(event) => setRemark(event.target.value)} />
+              Remark
+              <textarea className={inputClass} required maxLength={1000} rows={2} {...fieldErrorProps('remark')} value={remark} onChange={(event) => setRemark(event.target.value)} />
+              {fieldError('remark')}
             </label>
             <label className="text-sm font-medium">
-              Dispatch item<RequiredMark />
+              Dispatch item
               <select className={inputClass} required value={itemType} onChange={(event) => {
                 setItemType(event.target.value as ItemType);
                 setCode('');
@@ -178,8 +214,8 @@ export function BookFromCenterPage() {
               </select>
             </label>
             <label className="text-sm font-medium">
-              {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}<RequiredMark />
-              <select className={inputClass} required value={itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? ''}
+              {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}
+              <select className={inputClass} required {...fieldErrorProps('code')} value={itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? ''}
                 onChange={(event) => {
                   const value = event.target.value;
                   const product = itemType === 'PRODUCT' ? activeProducts.find((entry) => entry.id === value) : undefined;
@@ -194,19 +230,16 @@ export function BookFromCenterPage() {
             </label>
             <label className="text-sm font-medium">
               Or scan or type {itemType === 'PRODUCT' ? 'product code' : 'book code'}
-              <input className={inputClass} required maxLength={128} value={code} autoComplete="off"
+              <input className={inputClass} required {...fieldErrorProps('code')} maxLength={128} value={code} autoComplete="off"
                 onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
                 onChange={(event) => { setCode(event.target.value); setProductId(''); }} />
             </label>
-            {itemType === 'PRODUCT' && matchingProducts.length > 1 && !selectedProduct && (
-              <p className="text-sm text-amber-800 sm:col-span-2">Multiple products use this code. Select the exact product from the dropdown.</p>
-            )}
+            <div className="sm:col-span-2 empty:hidden">{fieldError('code')}</div>
             <label className="text-sm font-medium">
-              {itemType === 'PRODUCT' ? 'Number of bundles' : 'Number of copies'}<RequiredMark />
-              <input className={inputClass} type="number" required min={1} max={1000} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              {itemType === 'PRODUCT' ? 'Number of bundles' : 'Number of copies'}
+              <input className={inputClass} type="number" required min={1} max={1000} {...fieldErrorProps('quantity')} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+              {fieldError('quantity')}
             </label>
-            {catalog && cleanCode && (itemType === 'BOOK' ? !selectedBook : !matchingProducts.length) &&
-              <p className="text-sm text-rose-700 sm:col-span-2">Code unavailable. Choose an active code from the catalog.</p>}
             {!catalog && !catalogError && <p className="text-sm text-slate-500">Loading codes…</p>}
             {catalogError && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{catalogError}{' '}
               <button type="button" className="underline" onClick={() => setCatalogReload((value) => value + 1)}>Retry</button>
@@ -218,12 +251,12 @@ export function BookFromCenterPage() {
                 ))}
               </ul>
             )}
-            <div className="sm:col-span-2">
-              <button className={primaryButton} type="submit" disabled={!ready || saving || !name.trim() || !remark.trim()}>
-                {saving ? 'Dispatching…' : 'Dispatch books'}
-              </button>
-            </div>
           </>}
+          <div className="sm:col-span-2">
+            <button className={primaryButton} type="submit" disabled={saving}>
+              {saving ? 'Dispatching…' : 'Dispatch books'}
+            </button>
+          </div>
         </fieldset>
         {formError && <p role="alert" className="mt-3 text-sm text-rose-700">{formError}</p>}
         {status && <p role="status" className="mt-3 text-sm text-emerald-700">{status}</p>}
