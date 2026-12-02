@@ -7,6 +7,7 @@ import { ProductCatalog } from '../models/ProductCatalog';
 import { PackagePreparation } from '../models/PackagePreparation';
 import { Order } from '../models/Order';
 import { DispatchLog } from '../models/DispatchLog';
+import { CenterDispatch } from '../models/CenterDispatch';
 import { AuditLog } from '../models/AuditLog';
 import { logAudit } from '../utils/audit';
 
@@ -1826,6 +1827,30 @@ export async function getBookStockHistory(identifier: string) {
     });
   }
 
+  const centerDispatches = await CenterDispatch.find({ 'books.bookCode': bookCode })
+    .select('books name code remark createdAt dispatchedBy')
+    .populate<{ dispatchedBy: { _id: mongoose.Types.ObjectId; name: string; email: string } | null }>('dispatchedBy', 'name email')
+    .lean();
+
+  for (const dispatch of centerDispatches) {
+    const issued = dispatch.books.find((item) => item.bookCode === bookCode)!;
+    const employee = dispatch.dispatchedBy;
+    timeline.push({
+      id: dispatch._id,
+      timestamp: dispatch.createdAt,
+      dateFormatted: dispatch.createdAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      timeFormatted: dispatch.createdAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      type: 'DISPATCH',
+      category: 'OUT',
+      quantityChange: -issued.quantity,
+      party: dispatch.name,
+      reference: dispatch.code,
+      remarks: dispatch.remark,
+      source: 'CENTER_DISPATCH',
+      performedBy: employee ? { id: employee._id.toString(), name: employee.name, email: employee.email } : { name: 'Admin' },
+    });
+  }
+
   // Sort timeline newest first
   timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
@@ -1871,7 +1896,7 @@ export async function getBookStockHistory(identifier: string) {
       totalReducedInTimeline,
       timelineEventsCount: timeline.length,
       inwardTransactionsCount: inwardRecords.filter((r) => r.quantity > 0).length,
-      dispatchTransactionsCount: dispatchRecords.length,
+      dispatchTransactionsCount: dispatchRecords.length + centerDispatches.length,
       adjustmentTransactionsCount: inwardRecords.filter(
         (r) => r.supplier?.includes('Adjustment') || r.supplier?.includes('Reduction') || r.quantity < 0
       ).length,

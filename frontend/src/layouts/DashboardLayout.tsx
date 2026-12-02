@@ -44,6 +44,7 @@ export const DashboardLayout: React.FC = () => {
     { label: 'Import History', path: '/admin/import-history', icon: <History className="w-5 h-5" /> },
     { label: 'All Orders', path: '/admin/orders', icon: <Boxes className="w-5 h-5" /> },
     { label: 'Outgoing Sheet', path: '/admin/outgoing-orders', icon: <Truck className="w-5 h-5" /> },
+    { label: 'Book from Center', path: '/admin/book-from-center', icon: <BookOpen className="w-5 h-5" /> },
     { label: 'Preparation (तैयारी)', path: '/admin/preparation', icon: <PackageCheck className="w-5 h-5" /> },
     { label: 'Stock Inward', path: '/admin/invert', icon: <PackagePlus className="w-5 h-5" /> },
     { label: 'Damage', path: '/admin/damage', icon: <PackageX className="w-5 h-5" /> },
