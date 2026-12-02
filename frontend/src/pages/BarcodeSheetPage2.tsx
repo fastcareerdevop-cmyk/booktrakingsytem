@@ -518,7 +518,7 @@ export const BarcodeSheetPage2: React.FC = () => {
     const cardElements = Array.from(printContent.children);
     const printedAt = new Date().toLocaleString('en-IN');
     const columnsPerPage = 4;
-    const cardsPerColumn = 9;
+    const cardsPerColumn = 10;
     const cardsPerPage = columnsPerPage * cardsPerColumn;
     const cardsHtml = filteredOrders.map((order, index) => {
       const barcode = cardElements[index]?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
@@ -540,12 +540,12 @@ export const BarcodeSheetPage2: React.FC = () => {
           <div class="top-row">
             <div class="barcode-col">
               <div class="barcode">${barcodeSvg}</div>
-              <p class="student-code">Student Code: <strong>${escapeHtml(order.orderCode || '-')}</strong></p>
+              <p class="student-code">${escapeHtml(order.orderCode || '-')}</p>
             </div>
             <div class="fit-box">
               <div class="student fit-content">
                 <h2>#${index + 1} ${escapeHtml(order.studentName)}</h2>
-                <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | Courier: <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | ⚖️ ${escapeHtml(order.weight)}` : ''}</p>
+                <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | wt ${escapeHtml(order.weight)}` : ''}</p>
                 <p class="course"><span>Product:</span> ${escapeHtml(courseName)}</p>
                 <p class="product-code"><span>Product Code:</span> <strong>${escapeHtml(productCode)}</strong></p>
               </div>
@@ -565,13 +565,10 @@ export const BarcodeSheetPage2: React.FC = () => {
       return `
         <section class="print-page">
           <div class="sheet-header">
-            <div>
-              <div class="sheet-title">Student Barcode Sheet 2</div>
-              <div class="sheet-meta">
-                Total Orders: ${filteredOrders.length} | Status: ${statusFilter} | Printed: ${escapeHtml(printedAt)}
-              </div>
-            </div>
-            <div class="brand">BookDispatch Logistics</div>
+            <span>Student Barcode Sheet 2</span>
+            <span class="sheet-meta">
+              Total Orders: ${filteredOrders.length} | Status: ${statusFilter} | Printed: ${escapeHtml(printedAt)}
+            </span>
           </div>
           <main class="cards">${cardsHtml.slice(start, start + cardsPerPage).join('')}</main>
         </section>
@@ -591,7 +588,7 @@ export const BarcodeSheetPage2: React.FC = () => {
           <meta charset="utf-8" />
           <title>Student Dispatch Barcode Cards - ${new Date().toLocaleDateString('en-IN')}</title>
           <style>
-            @page { size: A4 landscape; margin: 5mm; }
+            @page { size: A4 landscape; margin: 0 5mm 5mm; }
             * { box-sizing: border-box; }
             body {
               margin: 0;
@@ -625,18 +622,19 @@ export const BarcodeSheetPage2: React.FC = () => {
             .toolbar .close { background: #475569; }
             .sheet-header {
               display: flex;
-              justify-content: space-between;
-              align-items: center;
+              align-items: baseline;
+              gap: 8px;
               border-bottom: 1px solid #cbd5e1;
-              padding-bottom: 3px;
-              margin-bottom: 4px;
+              padding-bottom: 2px;
+              margin-bottom: 2px;
+              font-size: 12px;
+              font-weight: normal;
+              line-height: 1.15;
             }
-            .sheet-title { font-size: 18px; font-weight: 800; }
-            .sheet-meta { color: #64748b; font-size: 12px; margin-top: 1px; }
-            .brand { color: #1e3a8a; font-size: 16px; font-weight: 800; text-align: right; }
+            .sheet-meta { color: #64748b; }
             .print-page {
               width: 287mm;
-              height: 198mm;
+              height: 204mm;
               overflow: hidden;
               break-inside: avoid;
               display: flex;
@@ -678,8 +676,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             }
             .barcode { width: 100%; display: flex; justify-content: center; }
             .barcode svg { display: block; width: 100%; height: 28px; }
-            .student-code { margin: 0; font-size: 11px; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
-            .student-code strong { display: block; font-family: monospace; }
+            .student-code { margin: 0; font: normal 11px/1.05 monospace; text-align: center; overflow-wrap: anywhere; }
             .barcode-book-codes {
               width: 100%;
               margin-top: 1px;
@@ -708,7 +705,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             .student h2 { min-width: 0; margin: 0 0 1px; font-size: 14px; font-weight: 700; line-height: 1; }
             .student p { margin: 0; color: #64748b; font-size: 11px; line-height: 1.05; }
             .student p strong { color: #334155; font-family: monospace; }
-            .student .course { color: #334155; font-size: 12px; font-weight: 700; line-height: 1.05; }
+            .student .course { color: #334155; font-size: 13px; font-weight: 700; line-height: 1.05; }
             .student .product-code { color: #4338ca; font-family: monospace; font-size: 11px; line-height: 1.05; overflow-wrap: anywhere; }
             .student .product-code span { color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
             .student .product-code strong { color: inherit; font-size: 16.5px; }
