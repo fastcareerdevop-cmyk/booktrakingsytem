@@ -517,7 +517,7 @@ export const BarcodeSheetPage2: React.FC = () => {
       })[character] || character);
     const cardElements = Array.from(printContent.children);
     const printedAt = new Date().toLocaleString('en-IN');
-    const cardsPerRow = 3;
+    const cardsPerRow = 2;
     const cardsHtml = filteredOrders.map((order, index) => {
       const barcode = cardElements[index]?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
       barcode?.querySelector('text')?.remove();
@@ -531,26 +531,25 @@ export const BarcodeSheetPage2: React.FC = () => {
         .map((product) => product.productCode)
         .filter(Boolean)
         .join(', ') || order.productCode || '-';
-      const bookCodes = order.items.map((item) => item.bookCode).filter(Boolean).join(', ') || '-';
+      const bookCodes = order.items.map((item) => item.bookCode).filter(Boolean).map(escapeHtml).join(',<wbr>') || '-';
 
       return `
         <td><article class="student-card">
           <div class="top-row">
             <div class="barcode-col">
               <div class="barcode">${barcodeSvg}</div>
-              ${barcodeSvg ? `<div class="barcode-value">${escapeHtml(order.orderCode || '')}</div>` : ''}
-              <div class="barcode-book-codes">
-                <span class="lbl">Book Code:</span>
-                <span class="code-val">${escapeHtml(bookCodes)}</span>
-              </div>
+              <p class="student-code">Student Code: <strong>${escapeHtml(order.orderCode || '-')}</strong></p>
             </div>
             <div class="student">
-              <h2><span class="serial-inline">#${index + 1}</span> ${escapeHtml(order.studentName)}</h2>
+              <h2>#${index + 1} ${escapeHtml(order.studentName)}</h2>
               <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | Courier: <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | ⚖️ ${escapeHtml(order.weight)}` : ''}</p>
-              <p>Student Code: <strong>${escapeHtml(order.orderCode || '-')}</strong></p>
               <p class="course"><span>Product:</span> ${escapeHtml(courseName)}</p>
               <p class="product-code"><span>Product Code:</span> <strong>${escapeHtml(productCode)}</strong></p>
             </div>
+          </div>
+          <div class="barcode-book-codes">
+            <span class="lbl">Book Code:</span>
+            <span class="code-val">${bookCodes}</span>
           </div>
         </article></td>
       `;
@@ -613,24 +612,24 @@ export const BarcodeSheetPage2: React.FC = () => {
               padding-bottom: 3px;
               margin-bottom: 4px;
             }
-            .sheet-title { font-size: 22px; font-weight: 800; }
-            .sheet-meta { color: #64748b; font-size: 14px; margin-top: 1px; }
+            .sheet-title { font-size: 18px; font-weight: 800; }
+            .sheet-meta { color: #64748b; font-size: 12px; margin-top: 1px; }
             .brand { color: #1e3a8a; font-size: 16px; font-weight: 800; text-align: right; }
-            .cards { width: 100%; table-layout: fixed; border-spacing: 5px 3px; }
+            .cards { width: 100%; table-layout: fixed; border-spacing: 5px 2px; }
             .cards thead { display: table-header-group; }
             .cards th { font-weight: normal; text-align: left; }
             .cards tbody tr { break-inside: avoid; }
             .cards td { padding: 0; vertical-align: top; }
             .student-card {
               min-width: 0;
-              padding: 5px 6px;
+              padding: 2px 4px;
               border: 1px solid #cbd5e1;
               border-radius: 4px;
               break-inside: avoid;
             }
             .top-row {
               display: grid;
-              grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+              grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
               align-items: center;
               gap: 4px;
             }
@@ -643,13 +642,14 @@ export const BarcodeSheetPage2: React.FC = () => {
             }
             .barcode { width: 100%; display: flex; justify-content: center; }
             .barcode svg { display: block; width: 100%; height: 36px; }
-            .barcode-value { font: bold 20px/1.1 monospace; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+            .student-code { margin: 0; font-size: 11px; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+            .student-code strong { font-family: monospace; }
             .barcode-book-codes {
               width: 100%;
               margin-top: 1px;
               padding-top: 1px;
               border-top: 1px dashed #cbd5e1;
-              font-size: 11px;
+              font-size: 10px;
               line-height: 1.1;
               color: #1e1b4b;
               text-align: center;
@@ -669,13 +669,12 @@ export const BarcodeSheetPage2: React.FC = () => {
               font-weight: 700;
             }
             .student { position: relative; min-width: 0; overflow-wrap: anywhere; }
-            .student h2 { min-width: 0; margin: 0 0 1px; font-size: 21px; font-weight: 700; line-height: 1.05; }
-            .serial-inline { font-size: 14px; }
+            .student h2 { min-width: 0; margin: 0 0 1px; font-size: 14px; font-weight: 700; line-height: 1; }
             .student p { margin: 0; color: #64748b; font-size: 11px; line-height: 1.05; }
             .student p strong { color: #334155; font-family: monospace; }
-            .student .course { margin-top: 1px; color: #334155; font-size: 12px; font-weight: 700; line-height: 1.05; }
+            .student .course { color: #334155; font-size: 12px; font-weight: 700; line-height: 1.05; }
             .student .product-code { color: #4338ca; font-family: monospace; font-size: 11px; line-height: 1.05; overflow-wrap: anywhere; }
-            .student .product-code span { display: block; color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
+            .student .product-code span { color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
             .student .product-code strong { color: inherit; font-size: 16.5px; }
             @media print {
               body { padding: 0; }
