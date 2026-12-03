@@ -901,7 +901,13 @@ export const OutgoingOrdersPage2: React.FC = () => {
     fetchBatches();
   }, []);
 
+  const outgoingRequestRef = useRef<AbortController | null>(null);
+  const previousSearchRef = useRef(search);
+
   const fetchOutgoingOrders = async (page = 1, customLimit?: number) => {
+    outgoingRequestRef.current?.abort();
+    const request = new AbortController();
+    outgoingRequestRef.current = request;
     setIsLoading(true);
     try {
       const currentLimit = customLimit || pagination.limit || 10;
@@ -915,7 +921,7 @@ export const OutgoingOrdersPage2: React.FC = () => {
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
 
-      const res = await api.get(`/orders/outgoing?${params.toString()}`);
+      const res = await api.get(`/orders/outgoing?${params.toString()}`, { signal: request.signal });
       if (res.data.success) {
         const fetchedOrders: Order[] = res.data.data.orders;
         setOrders(fetchedOrders);
@@ -935,19 +941,27 @@ export const OutgoingOrdersPage2: React.FC = () => {
         }
       }
     } catch (err) {
-      console.error('Failed to load outgoing orders:', err);
+      if (!request.signal.aborted) console.error('Failed to load outgoing orders:', err);
     } finally {
-      setIsLoading(false);
+      if (!request.signal.aborted) setIsLoading(false);
     }
   };
   fetchOrdersRef.current = fetchOutgoingOrders;
 
   useEffect(() => {
+    const searchChanged = previousSearchRef.current !== search;
+    previousSearchRef.current = search;
+    if (!searchChanged) {
+      void fetchOutgoingOrders(1);
+      return;
+    }
     const timer = setTimeout(() => {
-      fetchOutgoingOrders(1);
+      void fetchOutgoingOrders(1);
     }, 250);
     return () => clearTimeout(timer);
   }, [search, status, batchId, dateFilter, startDate, endDate]);
+
+  useEffect(() => () => outgoingRequestRef.current?.abort(), []);
 
   const handleOpenDispatchBox = (order: Order) => {
     lastScannedOrderRef.current = order;
