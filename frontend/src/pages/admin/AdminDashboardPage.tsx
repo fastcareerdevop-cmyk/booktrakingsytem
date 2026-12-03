@@ -28,40 +28,55 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
-export const AdminDashboardPage: React.FC = () => {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [trends, setTrends] = useState<any[]>([]);
-  const [bookSummary, setBookSummary] = useState<BookSummaryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const fetchDashboardData = async () => {
-    setIsLoading(true);
-    try {
-      const [sumRes, trendRes, bookRes] = await Promise.all([
-        api.get('/dashboard/summary'),
-        api.get('/dashboard/dispatch-trends?days=14'),
-        api.get('/reports/book-summary'),
-      ]);
-
-      if (sumRes.data.success) setSummary(sumRes.data.data);
-      if (trendRes.data.success) setTrends(trendRes.data.data);
-      if (bookRes.data.success) setBookSummary(bookRes.data.data.slice(0, 5));
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+function useDashboardData<T>(url: string) {
+  const [state, setState] = useState<{ data?: T; failed: boolean }>({ failed: false });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
+    const controller = new AbortController();
+    api.get<{ success: boolean; data: T }>(url, { signal: controller.signal, timeout: 30_000 })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setState(data.success ? { data: data.data, failed: false } : { failed: true });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ failed: true });
+      });
+    return () => controller.abort();
+  }, [url, attempt]);
 
-  if (isLoading || !summary) {
-    return <LoadingSpinner message="Loading dashboard statistics..." />;
-  }
+  return {
+    ...state,
+    retry: () => {
+      setState({ failed: false });
+      setAttempt((previous) => previous + 1);
+    },
+  };
+}
 
-  const statCards = [
+function DashboardLoadStatus({ label, failed, retry }: {
+  label: string;
+  failed: boolean;
+  retry: () => void;
+}) {
+  if (!failed) return <LoadingSpinner message={`Loading ${label}...`} />;
+  return (
+    <div role="alert" className="flex items-center gap-3 py-4 text-sm text-slate-700">
+      <span>Could not load {label}.</span>
+      <Button variant="outline" onClick={retry}>Retry</Button>
+    </div>
+  );
+}
+
+export const AdminDashboardPage: React.FC = () => {
+  const summaryRequest = useDashboardData<DashboardSummary>('/dashboard/summary');
+  const trendRequest = useDashboardData<{ formattedDate: string; dispatches: number }[]>('/dashboard/dispatch-trends?days=14');
+  const bookRequest = useDashboardData<BookSummaryItem[]>('/reports/book-summary?limit=5');
+  const summary = summaryRequest.data;
+  const trends = trendRequest.data;
+  const bookSummary = bookRequest.data?.slice(0, 5);
+
+  const statCards = summary ? [
     {
       title: 'Total Orders',
       value: summary.totalOrders,
@@ -104,7 +119,7 @@ export const AdminDashboardPage: React.FC = () => {
       bg: 'bg-purple-50 border-purple-100',
       description: 'Orders in progress',
     },
-  ];
+  ] : null;
 
   return (
     <div className="space-y-6">
@@ -130,7 +145,7 @@ export const AdminDashboardPage: React.FC = () => {
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      {statCards ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {statCards.map((card, idx) => (
           <div
             key={idx}
@@ -146,7 +161,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
         ))}
-      </div>
+      </div> : <DashboardLoadStatus label="dashboard statistics" {...summaryRequest} />}
 
       {/* Charts & Book Summary Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -156,7 +171,7 @@ export const AdminDashboardPage: React.FC = () => {
           title="Daily Dispatch Volume (Last 14 Days)"
           subtitle="Number of books successfully verified and dispatched per day"
         >
-          <div className="h-72 w-full pt-4">
+          {trends ? <div className="h-72 w-full pt-4">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={trends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
@@ -187,7 +202,7 @@ export const AdminDashboardPage: React.FC = () => {
                 />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </div> : <DashboardLoadStatus label="dispatch trends" {...trendRequest} />}
         </Card>
 
         {/* Book Code Summary Table Snippet */}
@@ -200,7 +215,7 @@ export const AdminDashboardPage: React.FC = () => {
             </Link>
           }
         >
-          <div className="space-y-4">
+          {bookSummary ? <div className="space-y-4">
             {bookSummary.map((book) => {
               const progressPct =
                 book.totalRequired > 0 ? Math.round((book.totalDispatched / book.totalRequired) * 100) : 0;
@@ -224,7 +239,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               );
             })}
-          </div>
+          </div> : <DashboardLoadStatus label="book demands" {...bookRequest} />}
         </Card>
       </div>
     </div>

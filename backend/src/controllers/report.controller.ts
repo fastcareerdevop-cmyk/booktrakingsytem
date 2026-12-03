@@ -21,7 +21,11 @@ export async function getSummary(req: AuthenticatedRequest, res: Response, next:
 
 export async function getBookSummary(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const summary = await reportService.getBookCodeSummary();
+    const { limit } = req.query;
+    if (limit !== undefined && (typeof limit !== 'string' || !/^[1-9][0-9]?$|^100$/.test(limit))) {
+      return errorResponse(res, 'Limit must be an integer between 1 and 100', 'INVALID_LIMIT', 400);
+    }
+    const summary = await reportService.getBookCodeSummary(limit === undefined ? undefined : Number(limit));
     return successResponse(res, 'Book code summary retrieved', summary);
   } catch (error) {
     next(error);

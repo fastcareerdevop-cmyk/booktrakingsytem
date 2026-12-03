@@ -47,8 +47,10 @@ export async function getReportSummary(params: ReportFilterParams) {
   };
 }
 
-export async function getBookCodeSummary() {
-  const orders = await Order.find();
+export async function getBookCodeSummary(limit?: number) {
+  const orders = await Order.find()
+    .select('items.bookCode items.bookName items.requiredQuantity items.dispatchedQuantity -_id')
+    .lean();
 
   const summaryMap = new Map<string, {
     bookCode: string;
@@ -60,7 +62,7 @@ export async function getBookCodeSummary() {
   }>();
 
   for (const o of orders) {
-    for (const item of o.items) {
+    for (const item of o.items ?? []) {
       const existing = summaryMap.get(item.bookCode) || {
         bookCode: item.bookCode,
         bookName: item.bookName,
@@ -71,14 +73,16 @@ export async function getBookCodeSummary() {
       };
 
       existing.totalRequired += item.requiredQuantity;
-      existing.totalDispatched += item.dispatchedQuantity;
-      existing.totalPending += Math.max(0, item.requiredQuantity - item.dispatchedQuantity);
+      const dispatched = item.dispatchedQuantity ?? 0;
+      existing.totalDispatched += dispatched;
+      existing.totalPending += Math.max(0, item.requiredQuantity - dispatched);
       existing.ordersCount += 1;
       summaryMap.set(item.bookCode, existing);
     }
   }
 
-  return Array.from(summaryMap.values()).sort((a, b) => b.totalRequired - a.totalRequired);
+  const summary = Array.from(summaryMap.values()).sort((a, b) => b.totalRequired - a.totalRequired);
+  return summary.slice(0, limit);
 }
 
 export async function getEmployeeSummary() {

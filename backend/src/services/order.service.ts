@@ -497,9 +497,14 @@ export async function getOrderById(orderId: string) {
 }
 
 export async function getDashboardSummary() {
-  const [allOrders, totalBatches] = await Promise.all([
-    Order.find(),
+  const todayRange = parseDateFilter('today');
+  const [allOrders, totalBatches, todayDispatches] = await Promise.all([
+    Order.find().select('items.bookCode items.requiredQuantity items.dispatchedQuantity -_id').lean(),
     ImportBatch.countDocuments({ status: 'COMPLETED' }),
+    DispatchLog.countDocuments({
+      result: 'SUCCESS',
+      dispatchedAt: { $gte: todayRange.startDate, $lte: todayRange.endDate },
+    }),
   ]);
 
   let totalRequired = 0;
@@ -510,12 +515,17 @@ export async function getDashboardSummary() {
   const distinctBookCodes = new Set<string>();
 
   for (const o of allOrders) {
-    const oStatus = computeOrderStatus(o.items);
+    const items = (o.items ?? []).map((item) => ({
+      bookCode: item.bookCode,
+      requiredQuantity: item.requiredQuantity,
+      dispatchedQuantity: item.dispatchedQuantity === undefined ? 0 : item.dispatchedQuantity,
+    }));
+    const oStatus = computeOrderStatus(items);
     if (oStatus === 'COMPLETED') completedOrders++;
     else if (oStatus === 'PARTIALLY_DISPATCHED') partiallyDispatchedOrders++;
     else pendingOrders++;
 
-    for (const item of o.items) {
+    for (const item of items) {
       totalRequired += item.requiredQuantity;
       totalDispatched += item.dispatchedQuantity;
       distinctBookCodes.add(item.bookCode);
@@ -523,16 +533,6 @@ export async function getDashboardSummary() {
   }
 
   const totalPending = Math.max(0, totalRequired - totalDispatched);
-
-  // Today's dispatches count
-  const todayRange = parseDateFilter('today');
-  const todayDispatches = await DispatchLog.countDocuments({
-    result: 'SUCCESS',
-    dispatchedAt: {
-      $gte: todayRange.startDate,
-      $lte: todayRange.endDate,
-    },
-  });
 
   return {
     totalOrders: allOrders.length,
