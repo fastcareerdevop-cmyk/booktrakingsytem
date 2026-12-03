@@ -86,12 +86,77 @@ export async function listOrders(params: ListOrdersParams) {
     query['items.bookCode'] = params.bookCode.trim().toUpperCase();
   }
 
-  const allMatchingOrders = await Order.find(query)
-    .populate('importBatchId', 'originalFileName uploadedAt')
-    .sort({ createdAt: -1 });
+  const statusFilter = params.status && params.status !== 'ALL'
+    ? { status: params.status }
+    : params.outgoingOnly ? { status: { $ne: 'COMPLETED' } } : {};
+  const [{ orders, totals }] = await Order.aggregate<{
+    orders: Record<string, unknown>[];
+    totals: { _id: OrderStatus; count: number; required: number; dispatched: number }[];
+  }>([
+    { $match: Order.find(query).cast() },
+    {
+      $set: {
+        status: {
+          $switch: {
+            branches: [
+              { case: { $eq: [{ $size: { $ifNull: ['$items', []] } }, 0] }, then: 'PENDING' },
+              {
+                case: {
+                  $allElementsTrue: [{
+                    $map: {
+                      input: '$items',
+                      as: 'item',
+                      in: { $gte: [{ $ifNull: ['$$item.dispatchedQuantity', 0] }, '$$item.requiredQuantity'] },
+                    },
+                  }],
+                },
+                then: 'COMPLETED',
+              },
+              {
+                case: {
+                  $allElementsTrue: [{
+                    $map: {
+                      input: '$items',
+                      as: 'item',
+                      in: { $eq: [{ $ifNull: ['$$item.dispatchedQuantity', 0] }, 0] },
+                    },
+                  }],
+                },
+                then: 'PENDING',
+              },
+            ],
+            default: 'PARTIALLY_DISPATCHED',
+          },
+        },
+      },
+    },
+    {
+      $facet: {
+        orders: [
+          { $match: statusFilter },
+          { $sort: { createdAt: -1, _id: -1 } },
+          { $skip: skip },
+          { $limit: limit },
+        ],
+        totals: [
+          {
+            $group: {
+              _id: '$status',
+              count: { $sum: 1 },
+              required: { $sum: { $sum: '$items.requiredQuantity' } },
+              dispatched: { $sum: { $sum: '$items.dispatchedQuantity' } },
+            },
+          },
+        ],
+      },
+    },
+  ]);
 
-  // Map orders with computed status and totals
-  const mappedOrders = allMatchingOrders.map((order: any) => {
+  const pageOrders = await Order.populate(
+    orders.map((order) => Order.hydrate(order)),
+    { path: 'importBatchId', select: 'originalFileName uploadedAt' }
+  );
+  const paginatedOrders = pageOrders.map((order: any) => {
     const totalRequired = order.items.reduce((acc: number, item: any) => acc + item.requiredQuantity, 0);
     const totalDispatched = order.items.reduce((acc: number, item: any) => acc + item.dispatchedQuantity, 0);
     const totalPending = Math.max(0, totalRequired - totalDispatched);
@@ -143,25 +208,26 @@ export async function listOrders(params: ListOrdersParams) {
     };
   });
 
-  // Filter for computed order status
-  let filtered = mappedOrders;
-  if (params.status && params.status !== 'ALL') {
-    filtered = filtered.filter((o) => o.status === params.status);
-  } else if (params.outgoingOnly) {
-    filtered = filtered.filter((o) => o.status !== 'COMPLETED');
+  let total = 0;
+  let allOrdersCount = 0;
+  let allRequired = 0;
+  let allDispatched = 0;
+  for (const group of totals) {
+    allOrdersCount += group.count;
+    allRequired += group.required;
+    allDispatched += group.dispatched;
+    const requestedStatus = statusFilter.status;
+    const matchesStatus = typeof requestedStatus === 'string'
+      ? group._id === requestedStatus
+      : !requestedStatus || group._id !== 'COMPLETED';
+    if (matchesStatus) total += group.count;
   }
-
-  const paginatedOrders = filtered.slice(skip, skip + limit);
-
-  // Compute accurate batch & queue totals across all matching orders
-  const allRequired = mappedOrders.reduce((acc, o) => acc + o.totalRequired, 0);
-  const allDispatched = mappedOrders.reduce((acc, o) => acc + o.totalDispatched, 0);
   const allPending = Math.max(0, allRequired - allDispatched);
 
   const stats = {
-    totalOrders: filtered.length,
-    allOrdersCount: mappedOrders.length,
-    ordersInQueue: filtered.length,
+    totalOrders: total,
+    allOrdersCount,
+    ordersInQueue: total,
     totalRequiredCopies: allRequired,
     totalDispatchedCopies: allDispatched,
     totalPendingCopies: allPending,
@@ -172,8 +238,8 @@ export async function listOrders(params: ListOrdersParams) {
     pagination: {
       page,
       limit,
-      total: filtered.length,
-      totalPages: Math.ceil(filtered.length / limit),
+      total,
+      totalPages: Math.ceil(total / limit),
     },
     stats,
   };
