@@ -9,6 +9,7 @@ export interface IUser extends Document {
   passwordHash: string;
   role: Role;
   isActive: boolean;
+  deletedAt?: Date;
   employeeId?: string;
   mobileNumber?: string;
   department?: string;
@@ -39,6 +40,7 @@ const UserSchema = new Schema<IUser>(
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['ADMIN', 'EMPLOYEE'], default: 'EMPLOYEE' },
     isActive: { type: Boolean, default: true },
+    deletedAt: { type: Date },
     employeeId: { type: String, trim: true, sparse: true },
     mobileNumber: { type: String, trim: true },
     department: { type: String, trim: true },

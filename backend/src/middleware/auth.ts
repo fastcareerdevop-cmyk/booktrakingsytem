@@ -30,13 +30,13 @@ export async function authenticate(
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, ENV.JWT_SECRET) as { id: string; email: string; role: Role };
 
-    const user = await User.findById(decoded.id).select('name email role isActive');
+    const user = await User.findById(decoded.id).select('name email role isActive deletedAt');
 
     if (!user) {
       return errorResponse(res, 'User not found.', 'USER_NOT_FOUND', 401);
     }
 
-    if (!user.isActive) {
+    if (!user.isActive || user.deletedAt) {
       return errorResponse(res, 'User account is deactivated. Contact administrator.', 'ACCOUNT_DEACTIVATED', 403);
     }
 

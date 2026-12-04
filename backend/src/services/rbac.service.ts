@@ -89,7 +89,7 @@ export async function registerEmployee(data: RegisterEmployeeInput, ipAddress?: 
 }
 
 export async function listEmployeesRbac(filters: { search?: string; department?: string; status?: string }) {
-  const query: any = { role: 'EMPLOYEE' };
+  const query: any = { role: 'EMPLOYEE', deletedAt: null };
 
   if (filters.search) {
     const term = filters.search.trim();
@@ -146,7 +146,7 @@ export async function listEmployeesRbac(filters: { search?: string; department?:
 }
 
 export async function getEmployeeRbacDetail(id: string) {
-  const emp = await User.findById(id);
+  const emp = await User.findOne({ _id: id, deletedAt: null });
   if (!emp) {
     throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
   }
@@ -183,7 +183,7 @@ export async function updateEmployeePermissions(
   remarks?: string,
   ipAddress?: string
 ) {
-  const employee = await User.findById(employeeId);
+  const employee = await User.findOne({ _id: employeeId, deletedAt: null });
   if (!employee) {
     throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
   }
@@ -213,7 +213,13 @@ export async function updateEmployeePermissions(
   employee.accessStatus = finalStatus;
   employee.isActive = finalStatus !== 'RESTRICTED';
 
-  await employee.save();
+  employee.$where = { deletedAt: null };
+  await employee.save().catch((error) => {
+    if (error instanceof mongoose.Error.DocumentNotFoundError) {
+      throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
+    }
+    throw error;
+  });
 
   // Log in RBAC Audit History
   await RbacAuditLog.create({
@@ -251,7 +257,7 @@ export async function updateEmployeeStatusRbac(
   remarks?: string,
   ipAddress?: string
 ) {
-  const employee = await User.findById(employeeId);
+  const employee = await User.findOne({ _id: employeeId, deletedAt: null });
   if (!employee) {
     throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
   }
@@ -264,7 +270,13 @@ export async function updateEmployeeStatusRbac(
   employee.accessStatus = newStatus;
   employee.isActive = newStatus !== 'RESTRICTED';
 
-  await employee.save();
+  employee.$where = { deletedAt: null };
+  await employee.save().catch((error) => {
+    if (error instanceof mongoose.Error.DocumentNotFoundError) {
+      throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
+    }
+    throw error;
+  });
 
   await RbacAuditLog.create({
     targetUserId: employee._id,

@@ -46,3 +46,15 @@ export async function updateStatus(req: AuthenticatedRequest, res: Response, nex
     next(error);
   }
 }
+
+export async function deleteEmployee(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) {
+      return errorResponse(res, 'Unauthorized', 'UNAUTHORIZED', 401);
+    }
+    await employeeService.deleteEmployee(req.params.id, req.user.id);
+    return successResponse(res, 'Employee account deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+}
