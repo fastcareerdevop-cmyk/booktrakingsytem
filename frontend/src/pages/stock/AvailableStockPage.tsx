@@ -33,6 +33,7 @@ import {
   ExternalLink,
   Filter,
 } from 'lucide-react';
+import { MonthlyStockReport } from '../../components/stock/MonthlyStockReport';
 import { BookStockHistoryModal } from '../../components/stock/BookStockHistoryModal';
 
 export const AvailableStockPage: React.FC = () => {
@@ -443,6 +444,8 @@ export const AvailableStockPage: React.FC = () => {
             <Download size={14} />
             <span>Export Stock Excel</span>
           </Button>
+
+          {isAdmin && <MonthlyStockReport />}
 
           <button
             onClick={() => navigate(invertUrl)}

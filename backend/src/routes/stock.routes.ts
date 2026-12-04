@@ -36,6 +36,7 @@ router.delete('/inward/:id', requireRole('ADMIN', 'EMPLOYEE'), stockController.d
 router.post('/adjust', requireRole('ADMIN', 'EMPLOYEE'), stockController.adjustStock);
 router.put('/adjust', requireRole('ADMIN', 'EMPLOYEE'), stockController.adjustStock);
 router.get('/search-catalog', requireRole('ADMIN', 'EMPLOYEE'), stockController.searchBookCatalog);
+router.get('/export/monthly', requireRole('ADMIN'), stockController.getMonthlyStock);
 router.get('/export/available', requireRole('ADMIN', 'EMPLOYEE'), stockController.exportStockExcel);
 router.get('/export/inward', requireRole('ADMIN', 'EMPLOYEE'), stockController.exportInwardExcel);
 router.delete('/book/:identifier', requireRole('ADMIN', 'EMPLOYEE'), stockController.deleteBookStock);

@@ -144,3 +144,27 @@ export async function sendOrderEmail(
 
   return { sent: false, reason: 'NO_ACTIVE_TRANSPORT' };
 }
+
+export function canSendEmployeePasswordReset() {
+  return ENV.EMAIL_ENABLED && Boolean(resendClient || smtpTransporter);
+}
+
+export async function sendEmployeePasswordReset(email: string, code: string) {
+  const subject = 'Reset your FAST Dispatch employee password';
+  const text = `Enter this reset code on the FAST Dispatch login page: ${code}
+
+The code is valid for 15 minutes and can be used once. If you did not request a password reset, ignore this message.`;
+
+  if (resendClient) {
+    const result = await resendClient.emails.send({
+      from: ENV.SMTP_FROM || 'FAST DISPATCH PRO <onboarding@resend.dev>', to: email, subject, text,
+    });
+    if (result.error) throw new Error('Reset email was not accepted by Resend.');
+    return;
+  }
+  if (smtpTransporter) {
+    const result = await smtpTransporter.sendMail({ from: ENV.SMTP_FROM || ENV.SMTP_USER, to: email, subject, text });
+    if (result.accepted.length) return;
+  }
+  throw new Error('Reset email delivery is unavailable.');
+}

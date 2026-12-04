@@ -3,6 +3,7 @@ import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+import { EmployeePasswordReset } from '../components/common/EmployeePasswordReset';
 import { Button } from '../components/common/Button';
 import { BookOpenCheck, Lock, Mail, User, UserPlus } from 'lucide-react';
 
@@ -113,6 +114,10 @@ export const LoginPage: React.FC = () => {
             </Link>
           </div>
         </form>
+
+        <div className="mt-3 text-center">
+          <EmployeePasswordReset loginEmail={email} />
+        </div>
 
         <div className="mt-8 pt-6 border-t border-slate-100">
           <button
