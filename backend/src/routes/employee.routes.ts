@@ -9,5 +9,6 @@ router.use(authenticate, requireRole('ADMIN'));
 router.get('/', employeeController.getEmployees);
 router.post('/', employeeController.createEmployee);
 router.patch('/:id/status', employeeController.updateStatus);
+router.delete('/:id', employeeController.deleteEmployee);
 
 export default router;

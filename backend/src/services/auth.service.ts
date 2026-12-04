@@ -14,7 +14,7 @@ export async function loginUser(email: string, password: string) {
     throw { statusCode: 401, message: 'Invalid email or password', code: 'INVALID_CREDENTIALS' };
   }
 
-  if (!user.isActive) {
+  if (!user.isActive || user.deletedAt) {
     throw { statusCode: 403, message: 'Account is deactivated. Please contact an administrator.', code: 'ACCOUNT_DEACTIVATED' };
   }
 

@@ -1,9 +1,10 @@
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import { User, DispatchLog, VerificationAttempt } from '../models';
 import { logAudit } from '../utils/audit';
 
 export async function listEmployees() {
-  const employees = await User.find({ role: 'EMPLOYEE' }).sort({ createdAt: -1 });
+  const employees = await User.find({ role: 'EMPLOYEE', deletedAt: null }).sort({ createdAt: -1 });
 
   return await Promise.all(
     employees.map(async (emp) => {
@@ -69,7 +70,7 @@ export async function createEmployee(data: { name: string; email: string; passwo
 export async function updateEmployeeStatus(employeeId: string, isActive: boolean, adminId: string) {
   const employee = await User.findById(employeeId);
 
-  if (!employee) {
+  if (!employee || employee.deletedAt) {
     throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
   }
 
@@ -77,8 +78,14 @@ export async function updateEmployeeStatus(employeeId: string, isActive: boolean
     throw { statusCode: 400, message: 'Cannot deactivate an Administrator account from employee management', code: 'CANNOT_MODIFY_ADMIN' };
   }
 
-  employee.isActive = isActive;
-  await employee.save();
+  const updated = await User.findOneAndUpdate(
+    { _id: employeeId, role: 'EMPLOYEE', deletedAt: null },
+    { $set: { isActive } },
+    { new: true }
+  );
+  if (!updated) {
+    throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
+  }
 
   await logAudit({
     actorUserId: adminId,
@@ -93,7 +100,32 @@ export async function updateEmployeeStatus(employeeId: string, isActive: boolean
     name: employee.name,
     email: employee.email,
     role: employee.role,
-    isActive: employee.isActive,
-    updatedAt: employee.updatedAt,
+    isActive: updated.isActive,
+    updatedAt: updated.updatedAt,
   };
+}
+
+export async function deleteEmployee(employeeId: string, adminId: string) {
+  if (!mongoose.isObjectIdOrHexString(employeeId)) {
+    throw { statusCode: 400, message: 'Invalid employee ID', code: 'INVALID_EMPLOYEE_ID' };
+  }
+
+  const employee = await User.findOneAndUpdate(
+    { _id: employeeId, role: 'EMPLOYEE', deletedAt: null },
+    { $set: { deletedAt: new Date(), isActive: false, accessStatus: 'RESTRICTED', permissions: [] } }
+  );
+
+  if (!employee) {
+    const alreadyDeleted = await User.exists({ _id: employeeId, role: 'EMPLOYEE', deletedAt: { $ne: null } });
+    if (alreadyDeleted) return;
+    throw { statusCode: 404, message: 'Employee not found', code: 'EMPLOYEE_NOT_FOUND' };
+  }
+
+  await logAudit({
+    actorUserId: adminId,
+    action: 'EMPLOYEE_DELETED',
+    entityType: 'User',
+    entityId: employeeId,
+    metadata: { name: employee.name, email: employee.email },
+  });
 }

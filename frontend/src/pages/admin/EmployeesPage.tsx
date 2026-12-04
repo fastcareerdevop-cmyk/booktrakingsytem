@@ -7,12 +7,15 @@ import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { Users, UserPlus, Power, CheckCircle2, ShieldCheck, Mail, Lock, User } from 'lucide-react';
+import { Users, UserPlus, Power, Trash2, Mail, Lock, User } from 'lucide-react';
 
 export const EmployeesPage: React.FC = () => {
   const { success: toastSuccess, error: toastError } = useToast();
   const [employees, setEmployees] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [employeeToDelete, setEmployeeToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // New Employee Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -71,6 +74,21 @@ export const EmployeesPage: React.FC = () => {
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Failed to update employee status.';
       toastError(msg);
+    }
+  };
+
+  const handleDeleteEmployee = async () => {
+    if (!employeeToDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/employees/${employeeToDelete.id}`);
+      setEmployees((prev) => prev.filter((emp) => emp.id !== employeeToDelete.id));
+      setEmployeeToDelete(null);
+      toastSuccess('Employee account deleted successfully.');
+    } catch (err: any) {
+      toastError(err.response?.data?.message || 'Failed to delete employee.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -160,14 +178,24 @@ export const EmployeesPage: React.FC = () => {
                       <Badge status={emp.isActive ? 'ACTIVE' : 'DEACTIVATED'} />
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <Button
-                        variant={emp.isActive ? 'outline' : 'success'}
-                        size="sm"
-                        onClick={() => handleToggleStatus(emp.id, emp.isActive)}
-                        icon={<Power className="w-3.5 h-3.5" />}
-                      >
-                        {emp.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
+                      <div className="flex justify-end gap-2 whitespace-nowrap">
+                        <Button
+                          variant={emp.isActive ? 'outline' : 'success'}
+                          size="sm"
+                          onClick={() => handleToggleStatus(emp.id, emp.isActive)}
+                          icon={<Power className="w-3.5 h-3.5" />}
+                        >
+                          {emp.isActive ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setEmployeeToDelete({ id: emp.id, name: emp.name })}
+                          icon={<Trash2 className="w-3.5 h-3.5" />}
+                        >
+                          Delete
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -176,6 +204,25 @@ export const EmployeesPage: React.FC = () => {
           </div>
         )}
       </Card>
+
+      <Modal
+        isOpen={employeeToDelete !== null}
+        onClose={() => { if (!isDeleting) setEmployeeToDelete(null); }}
+        title="Delete employee account"
+      >
+        <p className="text-sm text-slate-600">
+          Delete <strong>{employeeToDelete?.name}</strong>? This employee will lose access and disappear from Employee Management.
+          Their dispatch history will be retained.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button variant="outline" disabled={isDeleting} onClick={() => setEmployeeToDelete(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" isLoading={isDeleting} onClick={handleDeleteEmployee}>
+            Delete employee
+          </Button>
+        </div>
+      </Modal>
 
       {/* Add Employee Modal */}
       <Modal
