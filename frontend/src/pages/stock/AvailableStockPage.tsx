@@ -445,7 +445,7 @@ export const AvailableStockPage: React.FC = () => {
             <span>Export Stock Excel</span>
           </Button>
 
-          {isAdmin && <MonthlyStockReport />}
+          <MonthlyStockReport />
 
           <button
             onClick={() => navigate(invertUrl)}
