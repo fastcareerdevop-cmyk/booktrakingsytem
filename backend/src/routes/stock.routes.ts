@@ -3,7 +3,7 @@ import multer from 'multer';
 import * as stockController from '../controllers/stock.controller';
 import { addDamage, deleteDamage, editDamage, getDamageTotals, listDamage, listDamageBooks } from '../controllers/damage.controller';
 import { authenticate, requireRole } from '../middleware/auth';
-import { requireActiveAccess } from '../middleware/rbac';
+import { requireActiveAccess, requirePagePermission } from '../middleware/rbac';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -36,7 +36,7 @@ router.delete('/inward/:id', requireRole('ADMIN', 'EMPLOYEE'), stockController.d
 router.post('/adjust', requireRole('ADMIN', 'EMPLOYEE'), stockController.adjustStock);
 router.put('/adjust', requireRole('ADMIN', 'EMPLOYEE'), stockController.adjustStock);
 router.get('/search-catalog', requireRole('ADMIN', 'EMPLOYEE'), stockController.searchBookCatalog);
-router.get('/export/monthly', requireRole('ADMIN'), stockController.getMonthlyStock);
+router.get('/export/monthly', requireRole('ADMIN', 'EMPLOYEE'), requirePagePermission('available_stock'), stockController.getMonthlyStock);
 router.get('/export/available', requireRole('ADMIN', 'EMPLOYEE'), stockController.exportStockExcel);
 router.get('/export/inward', requireRole('ADMIN', 'EMPLOYEE'), stockController.exportInwardExcel);
 router.delete('/book/:identifier', requireRole('ADMIN', 'EMPLOYEE'), stockController.deleteBookStock);
