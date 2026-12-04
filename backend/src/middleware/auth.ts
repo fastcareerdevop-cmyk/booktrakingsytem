@@ -28,9 +28,9 @@ export async function authenticate(
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, ENV.JWT_SECRET) as { id: string; email: string; role: Role };
+    const decoded = jwt.verify(token, ENV.JWT_SECRET) as { id: string; email: string; role: Role; sessionVersion?: number };
 
-    const user = await User.findById(decoded.id).select('name email role isActive deletedAt');
+    const user = await User.findById(decoded.id).select('name email role isActive deletedAt sessionVersion');
 
     if (!user) {
       return errorResponse(res, 'User not found.', 'USER_NOT_FOUND', 401);
@@ -38,6 +38,10 @@ export async function authenticate(
 
     if (!user.isActive || user.deletedAt) {
       return errorResponse(res, 'User account is deactivated. Contact administrator.', 'ACCOUNT_DEACTIVATED', 403);
+    }
+
+    if ((decoded.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+      return errorResponse(res, 'Session is no longer valid. Please log in again.', 'SESSION_REVOKED', 401);
     }
 
     req.user = {

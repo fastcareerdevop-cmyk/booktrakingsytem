@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { exportMonthlyStockExcel, getMonthlyStockReport } from '../services/monthlyStock.service';
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import * as stockService from '../services/stock.service';
@@ -321,3 +323,22 @@ export async function downloadProductTemplateExcel(req: AuthenticatedRequest, re
 }
 
 
+
+const monthlyStockMonth = z.string().regex(/^20\d{2}-(?:0[1-9]|1[0-2])$/, 'Select a valid month.').refine(month => month <= new Intl.DateTimeFormat(
+  'en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }
+).format(new Date()), 'Select the current month or an earlier month.');
+
+export async function getMonthlyStock(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const month = monthlyStockMonth.parse(req.query.month);
+    if (req.query.format === 'xlsx') {
+      const file = await exportMonthlyStockExcel(month);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="Monthly_Stock_${month}.xlsx"`);
+      return res.send(file);
+    }
+    return successResponse(res, 'Monthly stock report generated', await getMonthlyStockReport(month));
+  } catch (error) {
+    next(error);
+  }
+}

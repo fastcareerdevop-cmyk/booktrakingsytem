@@ -10,6 +10,10 @@ export interface IUser extends Document {
   role: Role;
   isActive: boolean;
   deletedAt?: Date;
+  passwordResetHash?: string;
+  passwordResetRequestedAt?: Date;
+  passwordResetExpiresAt?: Date;
+  sessionVersion?: number;
   employeeId?: string;
   mobileNumber?: string;
   department?: string;
@@ -41,6 +45,10 @@ const UserSchema = new Schema<IUser>(
     role: { type: String, enum: ['ADMIN', 'EMPLOYEE'], default: 'EMPLOYEE' },
     isActive: { type: Boolean, default: true },
     deletedAt: { type: Date },
+    passwordResetHash: { type: String, select: false },
+    passwordResetRequestedAt: { type: Date, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
+    sessionVersion: { type: Number, default: 0 },
     employeeId: { type: String, trim: true, sparse: true },
     mobileNumber: { type: String, trim: true },
     department: { type: String, trim: true },
