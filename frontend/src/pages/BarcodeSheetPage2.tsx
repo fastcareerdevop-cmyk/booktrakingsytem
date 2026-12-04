@@ -79,13 +79,17 @@ export const BarcodeSheetPage2: React.FC = () => {
   const { success, error, warning } = useToast();
   const { isAdmin } = useAuth();
   const [isDispatchReportOpen, setIsDispatchReportOpen] = useState(false);
-  const [orders, setOrders] = useState<BarcodeOrder[]>([]);
+  const [orders, setOrders] = useState<(BarcodeOrder & { serialNumber: number })[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
   const [startDateFilter, setStartDateFilter] = useState('');
   const [endDateFilter, setEndDateFilter] = useState('');
+  const [startTimeFilter, setStartTimeFilter] = useState('');
+  const [endTimeFilter, setEndTimeFilter] = useState('');
+  const [startSerialFilter, setStartSerialFilter] = useState('');
+  const [endSerialFilter, setEndSerialFilter] = useState('');
   const [productCodeFilter, setProductCodeFilter] = useState('');
   const [courierFilter, setCourierFilter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('CARDS');
@@ -187,7 +191,10 @@ export const BarcodeSheetPage2: React.FC = () => {
       const params: any = {};
       if (searchTerm) params.search = searchTerm;
       const res = await api.get('/orders/barcode-sheet', { params });
-      setOrders(res.data.data || []);
+      setOrders((res.data.data || []).map((order: BarcodeOrder, index: number) => ({
+        ...order,
+        serialNumber: index + 1,
+      })));
     } catch (err) {
       console.error('Failed to fetch barcode sheet', err);
       error('Barcode sheet data load karne me samasya aayi');
@@ -204,6 +211,10 @@ export const BarcodeSheetPage2: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (searchInput !== search) {
+      setStartSerialFilter('');
+      setEndSerialFilter('');
+    }
     setSearch(searchInput);
     setSelectedOrderIds(new Set());
     fetchOrders(searchInput);
@@ -435,14 +446,14 @@ export const BarcodeSheetPage2: React.FC = () => {
     }
 
     try {
-      const exportData = filteredOrders.map((order, idx) => {
+      const exportData = filteredOrders.map((order) => {
         const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
         const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
         const booksList = order.items.map((i) => i.bookCode).join(', ');
         const pendingCount = Math.max(0, order.totalRequired - order.totalDispatched);
 
         return {
-          'S.No': idx + 1,
+          'S.No': order.serialNumber,
           'Student Code (Barcode)': order.orderCode || '-',
           'Tracking ID': order.trackingId || '-',
           'Courier': getResolvedCourier(order),
@@ -462,7 +473,7 @@ export const BarcodeSheetPage2: React.FC = () => {
               : pendingCount === order.totalRequired
               ? 'PENDING'
               : 'PARTIALLY DISPATCHED',
-          'Order Date': order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN') : '-',
+          'Order Date': order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '-',
         };
       });
 
@@ -544,7 +555,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             </div>
             <div class="fit-box">
               <div class="student fit-content">
-                <h2>#${index + 1} ${escapeHtml(order.studentName)}</h2>
+                <h2>#${order.serialNumber} ${escapeHtml(order.studentName)}</h2>
                 <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | wt ${escapeHtml(order.weight)}` : ''}</p>
                 <p class="course"><span>Product:</span> ${escapeHtml(courseName)}</p>
                 <p class="product-code"><span>Product Code:</span> <strong>${escapeHtml(productCode)}</strong></p>
@@ -1200,45 +1211,45 @@ export const BarcodeSheetPage2: React.FC = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [orders]);
 
-  // Date inputs and order timestamps are compared using the business timezone (IST).
-  const getOrderDateKey = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? ''
-      : new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  };
+  // If only one date is entered, it can serve as the date for both time inputs.
+  const hasTimeFilter = Boolean(startTimeFilter || endTimeFilter);
+  const startDate = startDateFilter || (hasTimeFilter ? endDateFilter : '');
+  const endDate = endDateFilter || (hasTimeFilter ? startDateFilter : '');
+  const startAt = startDate ? Date.parse(`${startDate}T${startTimeFilter || '00:00'}:00+05:30`) : -Infinity;
+  const endBefore = endDate ? Date.parse(`${endDate}T${endTimeFilter || '23:59'}:00+05:30`) + 60_000 : Infinity;
+  const startSerial = startSerialFilter ? Number(startSerialFilter) : 1;
+  const endSerial = endSerialFilter ? Number(endSerialFilter) : Infinity;
+  const invalidSerial =
+    (Boolean(startSerialFilter) && (!Number.isSafeInteger(startSerial) || startSerial < 1)) ||
+    (Boolean(endSerialFilter) && (!Number.isSafeInteger(endSerial) || endSerial < 1));
+  const filterError =
+    hasTimeFilter && !startDate && !endDate
+      ? 'Select an order date to filter by time.'
+      : startAt >= endBefore
+      ? 'The end date and time must be on or after the start date and time.'
+      : invalidSerial
+      ? 'Enter positive whole numbers for the serial range.'
+      : startSerial > endSerial
+      ? 'The ending serial number must be on or after the starting serial number.'
+      : '';
 
-  // Apply status, date range, course, and courier filters to the loaded search results.
-  const filteredOrders = orders.filter((order) => {
-    if (statusFilter === 'PENDING' && order.status === 'COMPLETED') return false;
-    if (statusFilter === 'COMPLETED' && order.status !== 'COMPLETED') return false;
+  const matchingOrders = filterError ? [] : orders.filter((order) => {
+    if (order.serialNumber < startSerial || order.serialNumber > endSerial) return false;
     if (productCodeFilter && !(order.products || []).some((product) => product.productCode === productCodeFilter)) {
       return false;
     }
-    if (courierFilter !== 'ALL') {
-      const resolved = getResolvedCourier(order).toUpperCase();
-      const target = courierFilter.toUpperCase();
-      if (resolved !== target) return false;
+    if (courierFilter !== 'ALL' && getResolvedCourier(order).toUpperCase() !== courierFilter.toUpperCase()) {
+      return false;
     }
-
-    const orderDate = order.createdAt ? getOrderDateKey(order.createdAt) : '';
-    if (startDateFilter && (!orderDate || orderDate < startDateFilter)) return false;
-    if (endDateFilter && (!orderDate || orderDate > endDateFilter)) return false;
+    if (startDate || endDate) {
+      const createdAt = Date.parse(order.createdAt || '');
+      return createdAt >= startAt && createdAt < endBefore;
+    }
     return true;
   });
-
-  const matchingOrders = orders.filter((order) => {
-    if (productCodeFilter && !(order.products || []).some((product) => product.productCode === productCodeFilter)) {
-      return false;
-    }
-    if (courierFilter !== 'ALL') {
-      const resolved = getResolvedCourier(order).toUpperCase();
-      const target = courierFilter.toUpperCase();
-      if (resolved !== target) return false;
-    }
-    const orderDate = order.createdAt ? getOrderDateKey(order.createdAt) : '';
-    if (startDateFilter && (!orderDate || orderDate < startDateFilter)) return false;
-    if (endDateFilter && (!orderDate || orderDate > endDateFilter)) return false;
+  const filteredOrders = matchingOrders.filter((order) => {
+    if (statusFilter === 'PENDING') return order.status !== 'COMPLETED';
+    if (statusFilter === 'COMPLETED') return order.status === 'COMPLETED';
     return true;
   });
   const pendingOrdersCount = matchingOrders.filter((order) => order.status !== 'COMPLETED').length;
@@ -1291,8 +1302,9 @@ export const BarcodeSheetPage2: React.FC = () => {
           {/* Export Excel (.xlsx) Button */}
           <button
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            title="Download full sheet as real Excel (.xlsx) file to share or print"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || filteredOrders.length === 0}
+            title="Download matching orders as Excel (.xlsx)"
           >
             <FileSpreadsheet size={14} />
             <span>Export Excel (.xlsx)</span>
@@ -1301,8 +1313,9 @@ export const BarcodeSheetPage2: React.FC = () => {
           {/* Print / Download PDF Button */}
           <button
             onClick={viewMode === 'CARDS' ? handlePrintCards : handlePrintTable}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            title="Print or Save as PDF to send to someone else"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || filteredOrders.length === 0}
+            title="Print matching student barcodes or save as PDF"
           >
             <Printer size={14} />
             <span>Print / PDF Sheet</span>
@@ -1483,7 +1496,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             ))}
           </select>
           <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-            From
+            Order date from
             <input
               type="date"
               value={startDateFilter}
@@ -1497,7 +1510,7 @@ export const BarcodeSheetPage2: React.FC = () => {
             />
           </label>
           <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-            To
+            Order date to
             <input
               type="date"
               value={endDateFilter}
@@ -1510,6 +1523,26 @@ export const BarcodeSheetPage2: React.FC = () => {
               aria-label="End date"
             />
           </label>
+          {([
+            ['Time from (IST)', 'time', startTimeFilter, setStartTimeFilter],
+            ['Time to (IST)', 'time', endTimeFilter, setEndTimeFilter],
+            ['Serial from', 'number', startSerialFilter, setStartSerialFilter],
+            ['Serial to', 'number', endSerialFilter, setEndSerialFilter],
+          ] as const).map(([label, type, value, setValue]) => (
+            <label key={label} className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+              {label}
+              <input
+                type={type}
+                min={type === 'number' ? 1 : undefined}
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setSelectedOrderIds(new Set());
+                }}
+                className={`px-2 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 focus:outline-none focus:ring-2 focus:ring-red-500 ${type === 'number' ? 'w-20' : ''}`}
+              />
+            </label>
+          ))}
           <button
             type="submit"
             className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg cursor-pointer"
@@ -1523,6 +1556,10 @@ export const BarcodeSheetPage2: React.FC = () => {
               setSearch('');
               setStartDateFilter('');
               setEndDateFilter('');
+              setStartTimeFilter('');
+              setEndTimeFilter('');
+              setStartSerialFilter('');
+              setEndSerialFilter('');
               setProductCodeFilter('');
               setCourierFilter('ALL');
               setStatusFilter('ALL');
@@ -1550,7 +1587,9 @@ export const BarcodeSheetPage2: React.FC = () => {
       </div>
 
       {/* ─── MAIN CONTENT: TABLE OR CARDS ───────────────────────────────────── */}
-      {loading ? (
+      {filterError ? (
+        <p role="alert" className="text-sm text-rose-700">{filterError}</p>
+      ) : loading ? (
         <div className="py-20 text-center">
           <div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <p className="text-xs text-slate-500">Student Barcode Sheet load ho rahi hai...</p>
@@ -1588,6 +1627,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                         />
                       </th>
                     )}
+                    <th className="py-3 px-3 whitespace-nowrap">S.No</th>
                     <th className="py-3 px-3 text-center w-64">Bar Code (बारकोड)</th>
                     <th className="py-3 px-3 whitespace-nowrap">Student Code</th>
                     <th className="py-3 px-3 whitespace-nowrap">Tracking ID</th>
@@ -1601,7 +1641,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                   </tr>
                 </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOrders.map((order, index) => {
+                {filteredOrders.map((order) => {
                   const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
                   const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
                   const booksString = order.items.map((i) => i.bookCode).join(', ');
@@ -1629,6 +1669,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                           />
                         </td>
                       )}
+                      <td className="py-2.5 px-3">{order.serialNumber}</td>
                       {/* 1. Barcode Column (Code128 Graphic - Extra Large & Scannable) */}
                       <td className="py-2.5 px-3 text-center barcode-cell bg-white/60">
                         <div className="inline-block bg-white p-1.5 rounded border border-slate-200 shadow-2xs">
@@ -1766,7 +1807,7 @@ export const BarcodeSheetPage2: React.FC = () => {
               : 'hidden'
           }
         >
-          {filteredOrders.map((order, index) => {
+          {filteredOrders.map((order) => {
             const orderProductNames = (order.products || [])
               .map((product) => product.productName)
               .filter((name) => name && name !== 'Product' && name !== 'Default Product');
@@ -1791,7 +1832,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                  <div className="student min-w-0">
+                  <div className="student relative min-w-0">
                     <div className="pr-6">
                       <h3 className="min-w-0 font-bold text-slate-900 text-xs leading-tight break-words" title={order.studentName}>
                         {order.studentName}
@@ -1809,7 +1850,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                         </label>
                       )}
                       <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                        #{index + 1}
+                        #{order.serialNumber}
                       </span>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1 break-words flex flex-wrap items-center gap-1.5">
