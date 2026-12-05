@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Download,
   Printer,
@@ -76,6 +77,12 @@ interface BarcodeOrder {
 }
 
 export const BarcodeSheetPage2: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const batchId = searchParams.get('batchId');
+  return <StudentBarcodeSheet key={batchId} batchId={batchId} />;
+};
+
+const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) => {
   const { success, error, warning } = useToast();
   const { isAdmin } = useAuth();
   const [isDispatchReportOpen, setIsDispatchReportOpen] = useState(false);
@@ -188,7 +195,8 @@ export const BarcodeSheetPage2: React.FC = () => {
   const fetchOrders = async (searchTerm = '') => {
     setLoading(true);
     try {
-      const params: any = {};
+      const params: Record<string, string> = {};
+      if (batchId) params.batchId = batchId;
       if (searchTerm) params.search = searchTerm;
       const res = await api.get('/orders/barcode-sheet', { params });
       setOrders((res.data.data || []).map((order: BarcodeOrder, index: number) => ({
@@ -1270,8 +1278,15 @@ export const BarcodeSheetPage2: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।
+            {batchId
+              ? 'Barcodes for the selected upload. Choose Card View or Table Sheet, then Print / PDF Sheet.'
+              : 'Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।'}
           </p>
+          {batchId && (
+            <Link to="/admin/import-history" className="mt-1 inline-block text-xs font-semibold text-red-700 hover:underline">
+              Back to Import History
+            </Link>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
