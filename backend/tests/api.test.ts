@@ -3,7 +3,7 @@ import request from 'supertest';
 import mongoose from 'mongoose';
 import app from '../src/app';
 import { connectDatabase, disconnectDatabase } from '../src/config/db';
-import { Order, DispatchLog, VerificationAttempt, ImportBatch, BookStock, ProductCatalog } from '../src/models';
+import { Order, DispatchLog, VerificationAttempt, ImportBatch, BookStock, ProductCatalog, AuditLog } from '../src/models';
 import ExcelJS from 'exceljs';
 import { ENV } from '../src/config/env';
 import * as emailService from '../src/services/email.service';
@@ -149,6 +149,51 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
           BookStock.deleteOne({ _id: book._id }),
           DispatchLog.deleteMany({ orderId: order._id }),
           VerificationAttempt.deleteMany({ orderId: order._id }),
+        ]);
+      }
+    });
+
+    it('repairs an already-renamed book when its current details are saved again', async () => {
+      const trackingId = new mongoose.Types.ObjectId().toString().toUpperCase();
+      const oldCode = `OLD-${trackingId}`;
+      const newCode = `NEW-${trackingId}`;
+      const book = await BookStock.create({ bookCode: newCode, bookName: 'Current title', availableQuantity: 1 });
+      const order = await Order.create({
+        orderCode: trackingId,
+        trackingId,
+        studentName: 'Legacy Book Rename Test',
+        mobileNumber: '9000000000',
+        importBatchId: new mongoose.Types.ObjectId(),
+        productCode: trackingId,
+        items: [{
+          bookCode: oldCode, bookName: 'Previous title', productCode: trackingId,
+          requiredQuantity: 1, dispatchedQuantity: 1,
+        }],
+      });
+      await AuditLog.create({
+        action: 'BOOK_STOCK_UPDATED',
+        entityType: 'BookStock',
+        entityId: book._id.toString(),
+        metadata: { old: { bookCode: oldCode }, new: { bookCode: newCode } },
+      });
+
+      try {
+        const response = await request(app)
+          .put(`/api/stock/book/${book._id}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ bookCode: newCode, bookName: 'Current title' });
+        expect(response.status).toBe(200);
+        const repaired = await Order.findById(order._id);
+        expect(repaired?.items[0]).toMatchObject({
+          bookCode: newCode, bookName: 'Current title', productCode: trackingId,
+          requiredQuantity: 1, dispatchedQuantity: 1,
+        });
+        expect((await BookStock.findById(book._id))?.availableQuantity).toBe(1);
+      } finally {
+        await Promise.all([
+          Order.deleteOne({ _id: order._id }),
+          BookStock.deleteOne({ _id: book._id }),
+          AuditLog.deleteMany({ entityType: 'BookStock', entityId: book._id.toString() }),
         ]);
       }
     });

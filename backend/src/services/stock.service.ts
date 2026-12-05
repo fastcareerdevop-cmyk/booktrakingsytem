@@ -934,9 +934,49 @@ export async function deleteBookStock(userId: string, identifier: string) {
   };
 }
 
-/**
- * Update Book details in stock master (Book Code, Book Name, Product Code, Low Stock Threshold, Available Stock)
- */
+// Follow audited renames for this stock record and exclude codes claimed by other books.
+async function getPreviousBookCodes(book: IBookStock, session: mongoose.ClientSession): Promise<string[]> {
+  const renames = await AuditLog.find({
+    action: 'BOOK_STOCK_UPDATED',
+    entityType: 'BookStock',
+    entityId: book._id.toString(),
+    'metadata.old.bookCode': { $exists: true },
+    'metadata.new.bookCode': { $exists: true },
+  }).sort({ createdAt: -1, _id: -1 }).session(session).lean();
+
+  const previousCodes = new Set<string>();
+  let current = book.bookCode;
+  for (const { metadata } of renames) {
+    const before = metadata.old.bookCode;
+    const after = metadata.new.bookCode;
+    if (after !== current || typeof before !== 'string' || !before || before === after) continue;
+    previousCodes.add(before);
+    current = before;
+  }
+  previousCodes.delete(book.bookCode);
+  if (!previousCodes.size) return [];
+
+  const codes = [...previousCodes];
+  const claimed = await BookStock.distinct('bookCode', { bookCode: { $in: codes } }).session(session);
+  const otherBookEvents = await AuditLog.find({
+    entityType: 'BookStock',
+    entityId: { $nin: [null, book._id.toString()] },
+    action: { $in: ['BOOK_STOCK_UPDATED', 'BOOK_BARCODE_CREATED', 'BOOK_STOCK_DELETED'] },
+    $or: [
+      { 'metadata.bookCode': { $in: codes } },
+      { 'metadata.old.bookCode': { $in: codes } },
+      { 'metadata.new.bookCode': { $in: codes } },
+    ],
+  }).select('metadata').session(session).lean();
+  const unavailable = new Set(claimed);
+  for (const { metadata } of otherBookEvents) {
+    unavailable.add(metadata.bookCode);
+    unavailable.add(metadata.old?.bookCode);
+    unavailable.add(metadata.new?.bookCode);
+  }
+  return codes.filter((code) => !unavailable.has(code));
+}
+
 export async function updateBookDetails(
   userId: string,
   identifier: string,
@@ -965,6 +1005,7 @@ export async function updateBookDetails(
     }
 
     const oldCode = book.bookCode;
+    const previousCodes = await getPreviousBookCodes(book, session);
     const oldName = book.bookName;
     const oldProductCode = book.productCode || '';
     const oldThreshold = book.lowStockThreshold || 10;
@@ -975,7 +1016,7 @@ export async function updateBookDetails(
       newCode = normalizeCode(updateData.bookCode);
       if (newCode !== oldCode) {
         // Check if newCode already belongs to another book
-        if (await BookStock.exists({ bookCode: newCode }).session(session) || await hasBookReferences(newCode, session)) {
+        if (await BookStock.exists({ bookCode: newCode }).session(session) || (!previousCodes.includes(newCode) && await hasBookReferences(newCode, session))) {
           throw {
             statusCode: 400,
             message: `Book code "${newCode}" is already used by another book or its records.`,
@@ -1013,26 +1054,28 @@ export async function updateBookDetails(
 
     await book.save({ session });
 
-    if (newCode !== oldCode || newName !== oldName) {
+    const changed = newCode !== oldCode || newName !== oldName;
+    const staleCodes = { $in: changed ? [oldCode, ...previousCodes] : previousCodes };
+    if (staleCodes.$in.length) {
       const details = { bookCode: newCode, bookName: newName };
-      await StockInward.updateMany({ bookCode: oldCode }, { $set: details }, { session });
-      await PendingBook.updateMany({ bookCode: oldCode }, { $set: details }, { session });
-      await DamagedBook.updateMany({ bookCode: oldCode }, { $set: details }, { session });
+      await StockInward.updateMany({ bookCode: staleCodes }, { $set: details }, { session });
+      await PendingBook.updateMany({ bookCode: staleCodes }, { $set: details }, { session });
+      await DamagedBook.updateMany({ bookCode: staleCodes }, { $set: details }, { session });
       await Order.updateMany(
-        { 'items.bookCode': oldCode },
+        { 'items.bookCode': staleCodes },
         { $set: { 'items.$[book].bookCode': newCode, 'items.$[book].bookName': newName } },
-        { arrayFilters: [{ 'book.bookCode': oldCode }], session, timestamps: false }
+        { arrayFilters: [{ 'book.bookCode': staleCodes }], session, timestamps: false }
       );
       for (const model of [PackagePreparation, CenterDispatch]) {
         // Keep historical movement dates and all quantities intact.
         await model.updateMany(
-          { 'books.bookCode': oldCode },
+          { 'books.bookCode': staleCodes },
           { $set: { 'books.$[book].bookCode': newCode, 'books.$[book].bookName': newName } },
-          { arrayFilters: [{ 'book.bookCode': oldCode }], session, timestamps: false }
+          { arrayFilters: [{ 'book.bookCode': staleCodes }], session, timestamps: false }
         );
       }
       await DispatchLog.updateMany(
-        { verifiedBookCode: oldCode },
+        { verifiedBookCode: staleCodes },
         [{ $set: {
           originalBookCode: { $ifNull: ['$originalBookCode', '$verifiedBookCode'] },
           verifiedBookCode: { $literal: newCode },
@@ -1040,11 +1083,24 @@ export async function updateBookDetails(
         } }],
         { session }
       );
-      if (newCode !== oldCode) {
+      const replacedCodes = { $in: staleCodes.$in.filter((code) => code !== newCode) };
+      if (replacedCodes.$in.length) {
         await ProductCatalog.updateMany(
-          { books: oldCode },
-          { $set: { 'books.$[book]': newCode } },
-          { arrayFilters: [{ book: oldCode }], session }
+          { books: replacedCodes },
+          [{ $set: { books: { $setUnion: [{
+            $map: {
+              input: '$books',
+              as: 'code',
+              in: {
+                $cond: [
+                  { $in: ['$$code', { $literal: replacedCodes.$in }] },
+                  { $literal: newCode },
+                  '$$code',
+                ],
+              },
+            },
+          }, []] } } }],
+          { session }
         );
       }
     }
