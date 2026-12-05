@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
@@ -27,6 +28,8 @@ import { Order } from '../../types';
 import { DispatchBoxModal } from '../../components/dispatch/DispatchBoxModal';
 
 export const ExcelUploadPage: React.FC = () => {
+  const { isAdmin, user } = useAuth();
+  const basePath = isAdmin ? '/admin' : '/employee';
   const { success: toastSuccess, error: toastError, warning: toastWarning } = useToast();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -217,7 +220,7 @@ export const ExcelUploadPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {isAdmin && <button
           type="button"
           onClick={handleClearAllOrders}
           className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
@@ -225,7 +228,7 @@ export const ExcelUploadPage: React.FC = () => {
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>Clear Previous Orders (गलत शीट डिलीट करें)</span>
-        </button>
+        </button>}
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between text-xs sm:text-sm font-medium text-slate-500">
@@ -655,21 +658,21 @@ export const ExcelUploadPage: React.FC = () => {
                 <Button variant="outline" size="sm" onClick={resetWizard}>
                   Upload Another File
                 </Button>
-                <button
-                  onClick={() => navigate('/admin/barcode-sheet')}
+                {(isAdmin || user?.permissions?.includes('barcode_sheet')) && <button
+                  onClick={() => navigate(`${basePath}/barcode-sheet`)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
                 >
                   <ScanLine size={15} />
                   <span>👉 Open Student Barcode Sheet (बारकोड शीट खोलें व स्कैन करें)</span>
-                </button>
-                <Button
+                </button>}
+                {(isAdmin || user?.permissions?.includes('dispatch_entry') || user?.permissions?.includes('outgoing_orders_2')) && <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => navigate('/admin/outgoing-orders')}
+                  onClick={() => navigate(`${basePath}/outgoing-orders`)}
                   icon={<ArrowRightCircle className="w-4 h-4" />}
                 >
                   Outgoing Sheet
-                </Button>
+                </Button>}
               </div>
             </div>
           </Card>

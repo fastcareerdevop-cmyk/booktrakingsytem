@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, AuthenticatedRequest, requireRole } from '../middleware/auth';
-import { requireActiveAccess } from '../middleware/rbac';
+import { authenticate, AuthenticatedRequest } from '../middleware/auth';
+import { requirePagePermission } from '../middleware/rbac';
 import { centerDispatchInput, dispatchFromCenter, listCenterDispatches } from '../services/centerDispatch.service';
 import { successResponse } from '../utils/response';
 
 const router = Router();
-router.use(authenticate, requireActiveAccess(), requireRole('ADMIN'));
+router.use(authenticate, requirePagePermission('book_from_center'));
 
 router.get('/', async (req, res, next) => {
   try {

@@ -44,7 +44,7 @@ export function requireActiveAccess() {
   };
 }
 
-export function requirePagePermission(pageId: string) {
+export function requirePagePermission(pageId: string, ...alternativePageIds: string[]) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return errorResponse(res, 'Authentication required', 'UNAUTHORIZED', 401);
@@ -80,7 +80,7 @@ export function requirePagePermission(pageId: string) {
       }
 
       const permissions = user.permissions || [];
-      if (!permissions.includes(pageId)) {
+      if (![pageId, ...alternativePageIds].some((id) => permissions.includes(id))) {
         return errorResponse(
           res,
           `Access Denied: You do not have permission to access the '${pageId}' module. Contact your administrator.`,

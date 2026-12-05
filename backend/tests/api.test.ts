@@ -58,14 +58,14 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(res.body.success).toBe(true);
     });
 
-    it('should block Employee from accessing admin-only endpoints with 403 Forbidden', async () => {
+    it('should block Employee from accessing reports without the page permission', async () => {
       const res = await request(app)
         .get('/api/reports/summary')
         .set('Authorization', `Bearer ${employeeToken}`);
 
       expect(res.status).toBe(403);
       expect(res.body.success).toBe(false);
-      expect(res.body.code).toBe('FORBIDDEN');
+      expect(res.body.code).toBe('PAGE_ACCESS_DENIED');
     });
 
     it('should block Employee from viewing all orders endpoint', async () => {
