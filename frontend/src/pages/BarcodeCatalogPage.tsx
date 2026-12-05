@@ -265,7 +265,7 @@ export const BarcodeCatalogPage: React.FC = () => {
 
     setIsUpdatingBook(true);
     try {
-      const res = await api.put(`/stock/book/${encodeURIComponent(editBookModal.bookCode)}`, {
+      const res = await api.put(`/stock/book/${encodeURIComponent(editBookModal.id)}`, {
         bookCode: editBookCode.trim(),
         bookName: editBookName.trim(),
         productCode: editBookProductCode.trim(),
