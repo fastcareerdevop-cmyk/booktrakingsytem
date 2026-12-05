@@ -196,7 +196,7 @@ export async function generateExcelReport(
         studentName: log.orderId?.studentName,
         mobileNumber: log.orderId?.mobileNumber,
         bookCode: log.verifiedBookCode,
-        bookName: item?.bookName || 'Book',
+        bookName: log.bookName || item?.bookName || 'Book',
         quantity: log.quantity,
         employeeName: log.employeeId?.name || 'Employee',
         result: log.result,

@@ -758,13 +758,14 @@ export async function getDispatchHistory(params: {
       employeeId: log.employeeId?._id?.toString(),
       employee: log.employeeId,
       verifiedBookCode: log.verifiedBookCode,
+      originalBookCode: log.originalBookCode || log.verifiedBookCode,
       quantity: log.quantity,
       dispatchedAt: log.dispatchedAt,
       result: log.result,
       orderItem: {
         id: log.orderItemId,
         bookCode: log.verifiedBookCode,
-        bookName: item?.bookName || 'Book',
+        bookName: log.bookName || item?.bookName || 'Book',
         order: {
           id: log.orderId?._id?.toString(),
           studentName: log.orderId?.studentName,
@@ -921,7 +922,7 @@ export async function getStockDispatchHistory(params: {
       const bs = bookStockMap.get(bCode) as any;
       bookMap.set(bCode, {
         bookCode: bCode,
-        bookName: bs?.bookName || bCode,
+        bookName: bs?.bookName || d.bookName || bCode,
         productCode: bs?.productCode || '',
         totalDispatchedToday: 0,
         currentAvailable: bs?.availableQuantity ?? 0,

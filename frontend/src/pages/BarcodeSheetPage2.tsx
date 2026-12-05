@@ -1644,7 +1644,7 @@ export const BarcodeSheetPage2: React.FC = () => {
                 {filteredOrders.map((order) => {
                   const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
                   const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
-                  const booksString = order.items.map((i) => i.bookCode).join(', ');
+                  const booksString = order.items.map((item) => `${item.bookCode} — ${item.bookName}`).join(', ');
                   const isCompleted = order.status === 'COMPLETED';
                   const isHighlighted = highlightedOrderId === order.id;
 

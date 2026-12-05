@@ -1509,7 +1509,7 @@ export const BarcodeSheetPage: React.FC = () => {
                 {filteredOrders.map((order, index) => {
                   const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
                   const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
-                  const booksString = order.items.map((i) => i.bookCode).join(', ');
+                  const booksString = order.items.map((item) => `${item.bookCode} — ${item.bookName}`).join(', ');
                   const isCompleted = order.status === 'COMPLETED';
                   const isHighlighted = highlightedOrderId === order.id;
 
@@ -1694,6 +1694,9 @@ export const BarcodeSheetPage: React.FC = () => {
                       <span className="text-[9px] font-mono font-bold text-indigo-700 break-words">
                         {order.items.map((item) => item.bookCode).filter(Boolean).join(', ') || '-'}
                       </span>
+                      <div className="mt-0.5 text-[9px] text-slate-600 break-words">
+                        {order.items.map((item) => item.bookName).filter(Boolean).join(', ')}
+                      </div>
                     </div>
                   </div>
                   <div className="student min-w-0">

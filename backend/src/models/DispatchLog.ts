@@ -5,6 +5,8 @@ export interface IDispatchLog extends Document {
   orderItemId: string;
   employeeId: mongoose.Types.ObjectId;
   verifiedBookCode: string;
+  originalBookCode?: string;
+  bookName?: string;
   quantity: number;
   dispatchedAt: Date;
   requestId?: string;
@@ -19,6 +21,8 @@ const DispatchLogSchema = new Schema<IDispatchLog>(
     orderItemId: { type: String, required: true, index: true },
     employeeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     verifiedBookCode: { type: String, required: true, uppercase: true },
+    originalBookCode: { type: String, uppercase: true },
+    bookName: { type: String },
     quantity: { type: Number, default: 1 },
     dispatchedAt: { type: Date, default: Date.now, index: true },
     requestId: { type: String, unique: true, sparse: true },

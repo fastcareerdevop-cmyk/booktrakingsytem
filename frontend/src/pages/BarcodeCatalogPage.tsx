@@ -131,7 +131,7 @@ export const BarcodeCatalogPage: React.FC = () => {
     setIsAddingBook(true);
     try {
       const res = await api.post('/stock/barcode-catalog/book', {
-        bookCode: addBookCode.trim(),
+        bookCode: addBookCode.trim() || undefined,
         bookName: addBookName.trim(),
         productCode: addBookProductCode.trim(),
       });
@@ -1747,20 +1747,19 @@ export const BarcodeCatalogPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Add Book Barcode</h3>
-                <p className="text-xs text-slate-500">Book code aur name add karein. Initial stock 0 rahega.</p>
+                <p className="text-xs text-slate-500">Book ka naam daalein. Code blank chhodne par naya barcode generate hoga.</p>
               </div>
               <button type="button" onClick={() => setShowAddBookModal(false)} className="p-1 text-slate-400 hover:text-slate-700">
                 <X size={18} />
               </button>
             </div>
             <label className="block text-xs font-bold text-slate-700">
-              Book Code *
+              Book Code (optional)
               <input
                 value={addBookCode}
                 onChange={(e) => setAddBookCode(e.target.value.toUpperCase())}
-                required
                 maxLength={50}
-                placeholder="e.g. AF-01"
+                placeholder="Auto-generated if blank"
                 className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase"
               />
             </label>

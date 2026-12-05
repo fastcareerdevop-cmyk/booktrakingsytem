@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import ExcelJS from 'exceljs';
 import { BookStock, IBookStock } from '../models/BookStock';
+import { BookBarcodeSequence } from '../models/BookBarcodeSequence';
+import { DamagedBook } from '../models/DamagedBook';
 import { StockInward } from '../models/StockInward';
 import { PendingBook } from '../models/PendingBook';
 import { ProductCatalog } from '../models/ProductCatalog';
@@ -38,33 +40,82 @@ export function normalizeCode(code: string): string {
   return (code || '').trim().toUpperCase();
 }
 
-export async function addBookBarcode(userId: string, input: { bookCode: string; bookName: string; productCode?: string }) {
+function isDuplicateKey(error: unknown): boolean {
+  return (error as { code?: number } | null)?.code === 11000;
+}
+
+async function hasBookReferences(bookCode: string, session: mongoose.ClientSession | null = null) {
+  return Boolean(
+    (await Order.exists({ 'items.bookCode': bookCode }).session(session)) ||
+    (await ProductCatalog.exists({ books: bookCode }).session(session)) ||
+    (await PackagePreparation.exists({ 'books.bookCode': bookCode }).session(session)) ||
+    (await StockInward.exists({ bookCode }).session(session)) ||
+    (await PendingBook.exists({ bookCode }).session(session)) ||
+    (await CenterDispatch.exists({ 'books.bookCode': bookCode }).session(session)) ||
+    (await DamagedBook.exists({ bookCode }).session(session)) ||
+    (await DispatchLog.exists({ verifiedBookCode: bookCode }).session(session))
+  );
+}
+
+async function nextBookBarcode() {
+  const sequence = await BookBarcodeSequence.findOneAndUpdate(
+    { _id: 'book' },
+    { $inc: { lastNumber: 1 } },
+    { upsert: true, new: true }
+  );
+  return `BOOK-${sequence.lastNumber.toString().padStart(6, '0')}`;
+}
+
+export async function addBookBarcode(userId: string, input: { bookCode?: string; bookName: string; productCode?: string }) {
   if (
-    typeof input.bookCode !== 'string' ||
+    (input.bookCode !== undefined && typeof input.bookCode !== 'string') ||
     typeof input.bookName !== 'string' ||
     (input.productCode !== undefined && typeof input.productCode !== 'string')
   ) {
     throw { statusCode: 400, message: 'Book code, name, and product code must be text', code: 'INVALID_BOOK_DETAILS' };
   }
-  const bookCode = normalizeCode(input.bookCode);
-  const bookName = (input.bookName || '').trim();
-  if (!bookCode || !bookName) {
-    throw { statusCode: 400, message: 'Book code and book name are required', code: 'BOOK_DETAILS_REQUIRED' };
+  const requestedCode = normalizeCode(input.bookCode || '');
+  const bookName = input.bookName.trim();
+  if (!bookName) {
+    throw { statusCode: 400, message: 'Book name is required', code: 'BOOK_DETAILS_REQUIRED' };
   }
 
-  if (await BookStock.exists({ bookCode })) {
-    throw { statusCode: 409, message: `Book code "${bookCode}" already exists`, code: 'BOOK_CODE_EXISTS' };
+  let book: IBookStock;
+  // The sequence never resets when a book is renamed or deleted.
+  for (;;) {
+    let bookCode: string;
+    try {
+      bookCode = requestedCode || await nextBookBarcode();
+    } catch (error) {
+      // Two requests may race to create the initial sequence document.
+      if (!requestedCode && isDuplicateKey(error)) continue;
+      throw error;
+    }
+
+    if (!requestedCode && (
+      await BookStock.exists({ bookCode }) ||
+      await ProductCatalog.exists({ productCode: bookCode }) ||
+      await Order.exists({ $or: [{ productCode: bookCode }, { 'items.productCode': bookCode }] }) ||
+      await DispatchLog.exists({ originalBookCode: bookCode }) ||
+      await hasBookReferences(bookCode)
+    )) continue;
+
+    try {
+      book = await BookStock.create({
+        bookCode,
+        bookName,
+        productCode: normalizeCode(input.productCode || ''),
+      });
+      break;
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      if (requestedCode) {
+        throw { statusCode: 409, message: `Book code "${bookCode}" already exists`, code: 'BOOK_CODE_EXISTS' };
+      }
+    }
   }
 
-  const book = await BookStock.create({
-    bookCode,
-    bookName,
-    productCode: normalizeCode(input.productCode || ''),
-    availableQuantity: 0,
-    totalInward: 0,
-    totalDispatched: 0,
-  });
-
+  const { bookCode } = book;
   await logAudit({
     actorUserId: userId,
     action: 'BOOK_BARCODE_CREATED',
@@ -897,82 +948,113 @@ export async function updateBookDetails(
     availableQuantity?: number;
   }
 ) {
-  const cleanId = identifier.trim();
-  let book = null;
+  const result = await mongoose.connection.transaction(async (session) => {
+    const cleanId = identifier.trim();
+    let book = null;
 
-  if (mongoose.Types.ObjectId.isValid(cleanId)) {
-    book = await BookStock.findById(cleanId);
-  }
-  if (!book) {
-    const cleanCode = normalizeCode(cleanId);
-    book = await BookStock.findOne({ bookCode: cleanCode });
-  }
+    if (mongoose.Types.ObjectId.isValid(cleanId)) {
+      book = await BookStock.findById(cleanId).session(session);
+    }
+    if (!book) {
+      const cleanCode = normalizeCode(cleanId);
+      book = await BookStock.findOne({ bookCode: cleanCode }).session(session);
+    }
 
-  if (!book) {
-    throw { statusCode: 404, message: `Book "${identifier}" not found in stock master`, code: 'BOOK_NOT_FOUND' };
-  }
+    if (!book) {
+      throw { statusCode: 404, message: `Book "${identifier}" not found in stock master`, code: 'BOOK_NOT_FOUND' };
+    }
 
-  const oldCode = book.bookCode;
-  const oldName = book.bookName;
-  const oldProductCode = book.productCode || '';
-  const oldThreshold = book.lowStockThreshold || 10;
-  const oldAvailable = book.availableQuantity;
+    const oldCode = book.bookCode;
+    const oldName = book.bookName;
+    const oldProductCode = book.productCode || '';
+    const oldThreshold = book.lowStockThreshold || 10;
+    const oldAvailable = book.availableQuantity;
 
-  let newCode = oldCode;
-  if (updateData.bookCode && updateData.bookCode.trim()) {
-    newCode = normalizeCode(updateData.bookCode);
-    if (newCode !== oldCode) {
-      // Check if newCode already belongs to another book
-      const existing = await BookStock.findOne({ bookCode: newCode });
-      if (existing && existing._id.toString() !== book._id.toString()) {
-        throw {
-          statusCode: 400,
-          message: `Book code "${newCode}" already exists for another book (${existing.bookName})! Duplicate code not allowed.`,
-          code: 'DUPLICATE_BOOK_CODE',
-        };
+    let newCode = oldCode;
+    if (updateData.bookCode && updateData.bookCode.trim()) {
+      newCode = normalizeCode(updateData.bookCode);
+      if (newCode !== oldCode) {
+        // Check if newCode already belongs to another book
+        if (await BookStock.exists({ bookCode: newCode }).session(session) || await hasBookReferences(newCode, session)) {
+          throw {
+            statusCode: 400,
+            message: `Book code "${newCode}" is already used by another book or its records.`,
+            code: 'DUPLICATE_BOOK_CODE',
+          };
+        }
       }
     }
-  }
 
-  const newName = updateData.bookName && updateData.bookName.trim() ? updateData.bookName.trim() : oldName;
-  const newProductCode = updateData.productCode !== undefined ? updateData.productCode.trim().toUpperCase() : oldProductCode;
-  const newThreshold =
-    updateData.lowStockThreshold !== undefined && Number(updateData.lowStockThreshold) > 0
-      ? Number(updateData.lowStockThreshold)
-      : oldThreshold;
+    const newName = updateData.bookName && updateData.bookName.trim() ? updateData.bookName.trim() : oldName;
+    const newProductCode = updateData.productCode !== undefined ? updateData.productCode.trim().toUpperCase() : oldProductCode;
+    const newThreshold =
+      updateData.lowStockThreshold !== undefined && Number(updateData.lowStockThreshold) > 0
+        ? Number(updateData.lowStockThreshold)
+        : oldThreshold;
 
-  book.bookCode = newCode;
-  book.bookName = newName;
-  book.productCode = newProductCode;
-  book.lowStockThreshold = newThreshold;
+    book.bookCode = newCode;
+    book.bookName = newName;
+    book.productCode = newProductCode;
+    book.lowStockThreshold = newThreshold;
 
-  // If availableQuantity is also updated
-  if (
-    updateData.availableQuantity !== undefined &&
-    !isNaN(Number(updateData.availableQuantity)) &&
-    Number(updateData.availableQuantity) >= 0
-  ) {
-    const newQty = Number(updateData.availableQuantity);
-    book.availableQuantity = newQty;
-    // Align totalInward if needed so totalInward >= totalDispatched + availableQuantity
-    if (book.totalInward < book.totalDispatched + newQty) {
-      book.totalInward = book.totalDispatched + newQty;
+    // If availableQuantity is also updated
+    if (
+      updateData.availableQuantity !== undefined &&
+      !isNaN(Number(updateData.availableQuantity)) &&
+      Number(updateData.availableQuantity) >= 0
+    ) {
+      const newQty = Number(updateData.availableQuantity);
+      book.availableQuantity = newQty;
+      // Align totalInward if needed so totalInward >= totalDispatched + availableQuantity
+      if (book.totalInward < book.totalDispatched + newQty) {
+        book.totalInward = book.totalDispatched + newQty;
+      }
     }
-  }
 
-  await book.save();
+    await book.save({ session });
 
-  // If bookCode or bookName changed, also sync across StockInward and PendingBook so records match
-  if (newCode !== oldCode || newName !== oldName) {
-    await StockInward.updateMany(
-      { bookCode: oldCode },
-      { $set: { bookCode: newCode, bookName: newName } }
-    );
-    await PendingBook.updateMany(
-      { bookCode: oldCode },
-      { $set: { bookCode: newCode, bookName: newName } }
-    );
-  }
+    if (newCode !== oldCode || newName !== oldName) {
+      const details = { bookCode: newCode, bookName: newName };
+      await StockInward.updateMany({ bookCode: oldCode }, { $set: details }, { session });
+      await PendingBook.updateMany({ bookCode: oldCode }, { $set: details }, { session });
+      await DamagedBook.updateMany({ bookCode: oldCode }, { $set: details }, { session });
+      await Order.updateMany(
+        { 'items.bookCode': oldCode },
+        { $set: { 'items.$[book].bookCode': newCode, 'items.$[book].bookName': newName } },
+        { arrayFilters: [{ 'book.bookCode': oldCode }], session, timestamps: false }
+      );
+      for (const model of [PackagePreparation, CenterDispatch]) {
+        // Keep historical movement dates and all quantities intact.
+        await model.updateMany(
+          { 'books.bookCode': oldCode },
+          { $set: { 'books.$[book].bookCode': newCode, 'books.$[book].bookName': newName } },
+          { arrayFilters: [{ 'book.bookCode': oldCode }], session, timestamps: false }
+        );
+      }
+      await DispatchLog.updateMany(
+        { verifiedBookCode: oldCode },
+        [{ $set: {
+          originalBookCode: { $ifNull: ['$originalBookCode', '$verifiedBookCode'] },
+          verifiedBookCode: { $literal: newCode },
+          bookName: { $literal: newName },
+        } }],
+        { session }
+      );
+      if (newCode !== oldCode) {
+        await ProductCatalog.updateMany(
+          { books: oldCode },
+          { $set: { 'books.$[book]': newCode } },
+          { arrayFilters: [{ book: oldCode }], session }
+        );
+      }
+    }
+
+    return { book, oldCode, oldName, oldProductCode, oldThreshold, oldAvailable, newCode, newName, newProductCode, newThreshold };
+  }).catch((error: unknown) => {
+    if (!isDuplicateKey(error)) throw error;
+    throw { statusCode: 409, message: 'Book code already exists', code: 'DUPLICATE_BOOK_CODE' };
+  });
+  const { book, oldCode, oldName, oldProductCode, oldThreshold, oldAvailable, newCode, newName, newProductCode, newThreshold } = result;
 
   await logAudit({
     actorUserId: userId,
