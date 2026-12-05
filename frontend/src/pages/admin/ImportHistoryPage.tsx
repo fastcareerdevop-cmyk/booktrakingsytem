@@ -8,12 +8,38 @@ import { Pagination } from '../../components/common/Pagination';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
-import { History, Eye, AlertCircle } from 'lucide-react';
+import { AlertCircle, Download } from 'lucide-react';
+import { useToast } from '../../context/ToastContext';
+import type { StudentBarcodeRow } from '../../utils/exportStudentBarcodes';
 
 export const ImportHistoryPage: React.FC = () => {
   const [batches, setBatches] = useState<ImportBatch[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [isLoading, setIsLoading] = useState(true);
+
+  const [downloadingBatchId, setDownloadingBatchId] = useState<string | null>(null);
+  const { error } = useToast();
+
+  const downloadBarcodes = async (batch: ImportBatch) => {
+    setDownloadingBatchId(batch.id);
+    try {
+      const response = await api.get<{ data: StudentBarcodeRow[] }>('/orders/barcode-sheet', {
+        params: { batchId: batch.id },
+      });
+      const rows = response.data.data;
+      if (!rows.length) {
+        error('No student barcodes found for this upload.');
+        return;
+      }
+      const { exportStudentBarcodes } = await import('../../utils/exportStudentBarcodes');
+      const fileName = batch.originalFileName.replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*]/g, '_');
+      await exportStudentBarcodes(rows, `${fileName}-student-barcodes-${batch.id}.pdf`);
+    } catch {
+      error('Could not download student barcodes. Please try again.');
+    } finally {
+      setDownloadingBatchId(null);
+    }
+  };
 
   // Selected batch for error details modal
   const [selectedBatch, setSelectedBatch] = useState<ImportBatch | null>(null);
@@ -90,16 +116,30 @@ export const ImportHistoryPage: React.FC = () => {
                         <Badge status={batch.status} />
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {batch.invalidRows > 0 && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSelectedBatch(batch)}
-                            icon={<AlertCircle className="w-3.5 h-3.5 text-rose-500" />}
-                          >
-                            View Errors
-                          </Button>
-                        )}
+                        <div className="flex justify-end gap-2 whitespace-nowrap">
+                          {batch.status === 'COMPLETED' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => downloadBarcodes(batch)}
+                              disabled={downloadingBatchId !== null}
+                              isLoading={downloadingBatchId === batch.id}
+                              icon={<Download className="h-3.5 w-3.5" />}
+                            >
+                              Download Barcodes
+                            </Button>
+                          )}
+                          {batch.invalidRows > 0 && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSelectedBatch(batch)}
+                              icon={<AlertCircle className="w-3.5 h-3.5 text-rose-500" />}
+                            >
+                              View Errors
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

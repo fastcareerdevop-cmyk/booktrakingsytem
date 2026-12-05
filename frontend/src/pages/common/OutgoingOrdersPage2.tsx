@@ -299,7 +299,7 @@ export const OutgoingOrdersPage2: React.FC = () => {
 
         if (soundEnabled) {
           playOrderCompleteFanfare();
-          speakVoiceAnnouncement('Tracking ID matched successfully! Order fulfilled and stock deducted. Next order, please.');
+          speakVoiceAnnouncement('Tracking ID verified.');
         }
 
         // Show the success screen for one second before automatically moving to next order
@@ -505,7 +505,7 @@ export const OutgoingOrdersPage2: React.FC = () => {
           if (isLoadedOnly || data.scanType === 'ORDER_LOADED') {
             if (soundEnabled) {
               playSuccessChime();
-              speakVoiceAnnouncement(`New order received. Order for ${updatedOrder.studentName}`);
+              speakVoiceAnnouncement(`Order from ${updatedOrder.studentName}`);
             }
             setTimeout(() => {
               innerInputRef.current?.focus() || scanInputRef.current?.focus();
