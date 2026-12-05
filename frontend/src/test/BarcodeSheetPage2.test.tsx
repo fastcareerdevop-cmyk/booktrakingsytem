@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ImportHistoryPage } from '../pages/admin/ImportHistoryPage';
 import { BarcodeSheetPage2 } from '../pages/BarcodeSheetPage2';
 import api from '../services/api';
 
@@ -35,7 +37,7 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
     })) },
   });
 
-  render(<BarcodeSheetPage2 />);
+  render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
   expect(await screen.findByRole("heading", { name: 'Student 1' })).toBeInTheDocument();
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -78,4 +80,60 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
   expect(screen.getByRole('button', { name: 'Export Excel (.xlsx)' })).toBeDisabled();
   fireEvent.click(screen.getByTitle('Reset'));
   expect(await screen.findByRole("heading", { name: 'Student 1' })).toBeInTheDocument();
+});
+
+
+it('opens the selected upload and uses the same card and table print layouts', async () => {
+  const batch = {
+    id: '507f1f77bcf86cd799439011',
+    originalFileName: 'Selected upload.xlsx',
+    status: 'COMPLETED',
+    uploadedAt: '2026-12-04T04:30:00.000Z',
+    totalRows: 1,
+    validRows: 1,
+    invalidRows: 0,
+    importedRows: 1,
+  };
+  vi.mocked(api.get).mockResolvedValueOnce({
+    data: { success: true, data: { batches: [batch], pagination: { page: 1, limit: 10, total: 1, totalPages: 1 } } },
+  }).mockResolvedValueOnce({
+    data: { data: [{
+      id: 'batch-student',
+      orderCode: '041226001',
+      studentName: 'Batch student',
+      status: 'PENDING',
+      items: [],
+    }] },
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/admin/import-history']}>
+      <Routes>
+        <Route path="/admin/import-history" element={<ImportHistoryPage />} />
+        <Route path="/admin/barcode-sheet-2" element={<BarcodeSheetPage2 />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  fireEvent.click(await screen.findByRole('link', { name: 'Download Barcodes' }));
+  expect(await screen.findByRole('heading', { name: 'Batch student' })).toBeInTheDocument();
+  expect(api.get).toHaveBeenLastCalledWith('/orders/barcode-sheet', { params: { batchId: batch.id } });
+
+  const write = vi.fn();
+  const open = vi.spyOn(window, 'open').mockReturnValue({
+    document: { write, close: vi.fn() },
+    focus: vi.fn(),
+  } as unknown as Window);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Print / PDF Sheet' }));
+    expect(write.mock.calls[0][0]).toContain('#1 Batch student');
+    expect(write.mock.calls[0][0]).toContain('<svg');
+
+    fireEvent.click(screen.getByRole('button', { name: /Table Sheet/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Print / PDF Sheet' }));
+    expect(write.mock.calls[1][0]).toContain('<table');
+    expect(write.mock.calls[1][0]).toContain('Batch student');
+    expect(write.mock.calls[1][0]).toContain('<svg');
+  } finally {
+    open.mockRestore();
+  }
 });
