@@ -210,6 +210,45 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
       expect(res.body.data.permissions).toEqual(['dashboard', 'dispatch_entry', 'available_stock']);
     });
 
+    it('enforces the newly assignable pages and limits import-history barcodes to a batch', async () => {
+      const employeeAuth = `Bearer ${employeeToken}`;
+      const adminAuth = `Bearer ${adminToken}`;
+      const endpoints = ['/api/center-dispatches', '/api/stock/damage', '/api/imports'];
+      for (const endpoint of endpoints) {
+        const response = await request(app).get(endpoint).set('Authorization', employeeAuth);
+        expect(response.status).toBe(403);
+        expect(response.body.code).toBe('PAGE_ACCESS_DENIED');
+      }
+      const grant = await request(app)
+        .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
+        .set('Authorization', adminAuth)
+        .send({ permissions: ['book_from_center', 'damage', 'import_history'], accessStatus: 'ACTIVE' });
+      expect(grant.status).toBe(200);
+
+      for (const endpoint of endpoints) {
+        const response = await request(app).get(endpoint).set('Authorization', employeeAuth);
+        expect(response.status).toBe(200);
+      }
+      const unscoped = await request(app).get('/api/orders/barcode-sheet').set('Authorization', employeeAuth);
+      expect(unscoped.status).toBe(403);
+      const scoped = await request(app).get('/api/orders/barcode-sheet')
+        .query({ batchId: testEmployeeId })
+        .set('Authorization', employeeAuth);
+      expect(scoped.status).toBe(200);
+      expect(scoped.body.data).toEqual([]);
+
+      const otherAdminPage = await request(app).get('/api/rbac/employees').set('Authorization', employeeAuth);
+      expect(otherAdminPage.status).toBe(403);
+
+      const grantBarcodeSheet = await request(app)
+        .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
+        .set('Authorization', adminAuth)
+        .send({ permissions: ['barcode_sheet_2'], accessStatus: 'ACTIVE' });
+      expect(grantBarcodeSheet.status).toBe(200);
+      const barcodeSheet = await request(app).get('/api/orders/barcode-sheet').set('Authorization', employeeAuth);
+      expect(barcodeSheet.status).toBe(200);
+    });
+
     it('employee cannot update own permissions (forbidden)', async () => {
       const res = await request(app)
         .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
@@ -252,13 +291,19 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
       expect(res.body.data.logs.length).toBeGreaterThanOrEqual(2);
     });
 
-    it('system pages catalog endpoint returns all 18 pages', async () => {
+    it('system pages catalog exposes the newly assignable employee routes', async () => {
       const res = await request(app)
         .get('/api/rbac/pages')
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).toBe(200);
-      expect(res.body.data.length).toBe(18);
+      expect(res.body.data).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 'book_from_center', employeePath: '/employee/book-from-center' }),
+        expect.objectContaining({ id: 'damage', employeePath: '/employee/damage' }),
+        expect.objectContaining({ id: 'barcode_sheet_2', employeePath: '/employee/barcode-sheet-2' }),
+        expect.objectContaining({ id: 'import_history', employeePath: '/employee/import-history' }),
+        expect.objectContaining({ id: 'dispatch_history', employeePath: '/employee/dispatch-history' }),
+      ]));
     });
   });
 });

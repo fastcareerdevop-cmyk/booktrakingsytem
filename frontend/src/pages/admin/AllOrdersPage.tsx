@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -13,6 +14,8 @@ import { useToast } from '../../context/ToastContext';
 import { Search, Eye, Filter, Download, Trash2 } from 'lucide-react';
 
 export const AllOrdersPage: React.FC = () => {
+  const { isAdmin, user } = useAuth();
+  const basePath = isAdmin ? '/admin' : '/employee';
   const { success, error } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
@@ -81,20 +84,20 @@ export const AllOrdersPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
+          {isAdmin && <button
             onClick={handleClearAllOrders}
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
             title="Delete all uploaded orders and history"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>Clear All Orders (डिलीट करें)</span>
-          </button>
+          </button>}
 
-          <Link to="/admin/reports">
+          {(isAdmin || user?.permissions?.includes('reports')) && <Link to={`${basePath}/reports`}>
             <Button variant="outline" size="sm" icon={<Download className="w-4 h-4" />}>
               Export Orders Report
             </Button>
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -215,7 +218,7 @@ export const AllOrdersPage: React.FC = () => {
                         <Badge status={order.status} />
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link to={`/admin/orders/${order.id}`}>
+                        <Link to={`${basePath}/orders/${order.id}`}>
                           <Button variant="outline" size="sm" icon={<Eye className="w-3.5 h-3.5" />}>
                             Details
                           </Button>

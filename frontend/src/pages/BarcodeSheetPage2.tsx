@@ -1283,7 +1283,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               : 'Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।'}
           </p>
           {batchId && (
-            <Link to="/admin/import-history" className="mt-1 inline-block text-xs font-semibold text-red-700 hover:underline">
+            <Link to={isAdmin ? '/admin/import-history' : '/employee/import-history'} className="mt-1 inline-block text-xs font-semibold text-red-700 hover:underline">
               Back to Import History
             </Link>
           )}

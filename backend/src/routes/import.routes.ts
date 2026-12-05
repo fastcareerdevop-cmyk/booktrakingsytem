@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as importController from '../controllers/import.controller';
-import { authenticate, requireRole } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requirePagePermission } from '../middleware/rbac';
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
@@ -22,14 +23,13 @@ const upload = multer({
 
 const router = Router();
 
-// Admin-only routes
-router.use(authenticate, requireRole('ADMIN'));
+router.use(authenticate);
 
-router.post('/preview', upload.single('file'), importController.previewImport);
-router.post('/download-invalid', importController.downloadInvalidRows);
-router.post('/confirm', importController.confirmImport);
-router.get('/', importController.listImports);
-router.get('/:id', importController.getImportById);
-router.get('/:id/errors', importController.getImportErrors);
+router.post('/preview', requirePagePermission('import_excel'), upload.single('file'), importController.previewImport);
+router.post('/download-invalid', requirePagePermission('import_excel'), importController.downloadInvalidRows);
+router.post('/confirm', requirePagePermission('import_excel'), importController.confirmImport);
+router.get('/', requirePagePermission('import_history'), importController.listImports);
+router.get('/:id', requirePagePermission('import_history'), importController.getImportById);
+router.get('/:id/errors', requirePagePermission('import_history'), importController.getImportErrors);
 
 export default router;

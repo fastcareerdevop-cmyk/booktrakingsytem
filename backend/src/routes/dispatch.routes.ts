@@ -13,9 +13,9 @@ router.post('/verify', requireRole('EMPLOYEE', 'ADMIN'), requirePagePermission('
 // Personal dispatch history for employee/admin
 router.get('/my-history', requireRole('EMPLOYEE', 'ADMIN'), dispatchController.getMyHistory);
 
-// Admin-only global dispatch history & failed verification attempts
-router.get('/history', requireRole('ADMIN'), dispatchController.getHistory);
+// Global dispatch history and failed attempts have separate permissions
+router.get('/history', requirePagePermission('dispatch_history'), dispatchController.getHistory);
 router.get('/stock-history', requireRole('ADMIN', 'EMPLOYEE'), dispatchController.getStockDispatchHistory);
-router.get('/failed-attempts', requireRole('ADMIN'), dispatchController.getFailedAttempts);
+router.get('/failed-attempts', requirePagePermission('tracking'), dispatchController.getFailedAttempts);
 
 export default router;

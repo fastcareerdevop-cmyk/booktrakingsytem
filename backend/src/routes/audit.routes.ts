@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import * as auditController from '../controllers/audit.controller';
-import { authenticate, requireRole } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
+import { requirePagePermission } from '../middleware/rbac';
 const router = Router();
 
-// Admin-only audit logs route
-router.use(authenticate, requireRole('ADMIN'));
+router.use(authenticate, requirePagePermission('audit_logs'));
 
 router.get('/', auditController.getAuditLogs);
 

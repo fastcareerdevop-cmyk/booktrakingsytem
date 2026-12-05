@@ -20,12 +20,12 @@ const upload = multer({
 const router = Router();
 
 router.use(authenticate, requireActiveAccess());
-router.get('/damage/totals', requireRole('ADMIN'), getDamageTotals);
-router.get('/damage/books', requireRole('ADMIN'), listDamageBooks);
-router.get('/damage', requireRole('ADMIN'), listDamage);
-router.post('/damage', requireRole('ADMIN'), addDamage);
-router.put('/damage/:id', requireRole('ADMIN'), editDamage);
-router.delete('/damage/:id', requireRole('ADMIN'), deleteDamage);
+router.get('/damage/totals', requirePagePermission('damage'), getDamageTotals);
+router.get('/damage/books', requirePagePermission('damage'), listDamageBooks);
+router.get('/damage', requirePagePermission('damage'), listDamage);
+router.post('/damage', requirePagePermission('damage'), addDamage);
+router.put('/damage/:id', requirePagePermission('damage'), editDamage);
+router.delete('/damage/:id', requirePagePermission('damage'), deleteDamage);
 
 // Accessible by both ADMIN and EMPLOYEE
 router.get('/available', requireRole('ADMIN', 'EMPLOYEE'), stockController.getAvailableStock);

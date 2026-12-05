@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as orderController from '../controllers/order.controller';
 import { authenticate, requireRole } from '../middleware/auth';
-import { requireActiveAccess } from '../middleware/rbac';
+import { requireActiveAccess, requirePagePermission } from '../middleware/rbac';
 const router = Router();
 
 router.use(authenticate, requireActiveAccess());
@@ -10,7 +10,13 @@ router.use(authenticate, requireActiveAccess());
 router.get('/outgoing', requireRole('ADMIN', 'EMPLOYEE'), orderController.getOutgoingOrders);
 
 // Barcode sheet — all orders with productCode + bookCodes for print/download (Admin & Employee)
-router.get('/barcode-sheet', requireRole('ADMIN', 'EMPLOYEE'), orderController.getBarcodeSheet);
+router.get('/barcode-sheet', (req, res, next) => {
+  const permissions = ['barcode_sheet_2', 'dispatch_entry', 'outgoing_orders_2'];
+  if (typeof req.query.batchId === 'string' && /^[a-f0-9]{24}$/i.test(req.query.batchId)) {
+    permissions.push('import_history');
+  }
+  return requirePagePermission('barcode_sheet', ...permissions)(req, res, next);
+}, orderController.getBarcodeSheet);
 router.get('/monthly-dispatch-report', requireRole('ADMIN', 'EMPLOYEE'), orderController.getMonthlyDispatchReport);
 
 // Clear all orders and dispatch history (Admin only)
@@ -27,7 +33,7 @@ router.get('/:id', requireRole('ADMIN', 'EMPLOYEE'), orderController.getOrderByI
 router.get('/:id/items', requireRole('ADMIN', 'EMPLOYEE'), orderController.getOrderItems);
 router.put('/:id', requireRole('ADMIN'), orderController.adminUpdateOrder);
 
-// All orders list is accessible to ADMIN
-router.get('/', requireRole('ADMIN'), orderController.getOrders);
+// All orders list requires its assigned page permission
+router.get('/', requirePagePermission('all_orders'), orderController.getOrders);
 
 export default router;

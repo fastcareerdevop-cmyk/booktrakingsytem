@@ -73,6 +73,17 @@ export const DashboardLayout: React.FC = () => {
     { id: 'available_stock', label: 'Available Stock', path: '/employee/available-stock', icon: <Boxes className="w-5 h-5" /> },
     { id: 'pending_stock', label: 'Pending Book Stock', path: '/employee/pending-stock', icon: <Clock className="w-5 h-5" /> },
     { id: 'dispatch_list', label: 'My Dispatch History', path: '/employee/my-history', icon: <Clock className="w-5 h-5" /> },
+    { id: 'book_from_center', label: 'Book from Center', path: '/employee/book-from-center', icon: <BookOpen className="w-5 h-5" /> },
+    { id: 'damage', label: 'Damage', path: '/employee/damage', icon: <PackageX className="w-5 h-5" /> },
+    { id: 'barcode_sheet_2', label: 'Student Barcode Sheet 2', path: '/employee/barcode-sheet-2', icon: <ScanLine className="w-5 h-5" /> },
+    { id: 'import_history', label: 'Import History', path: '/employee/import-history', icon: <History className="w-5 h-5" /> },
+    { id: 'dispatch_history', label: 'Dispatch History', path: '/employee/dispatch-history', icon: <FileCheck2 className="w-5 h-5" /> },
+    { id: 'all_orders', label: 'All Orders Management', path: '/employee/orders', icon: <Boxes className="w-5 h-5" /> },
+    { id: 'book_summary', label: 'Book Summary', path: '/employee/book-summary', icon: <BookOpen className="w-5 h-5" /> },
+    { id: 'tracking', label: 'Tracking & Failed Attempts', path: '/employee/failed-attempts', icon: <ScanLine className="w-5 h-5" /> },
+    { id: 'import_excel', label: 'Excel Import Orders', path: '/employee/upload-excel', icon: <Upload className="w-5 h-5" /> },
+    { id: 'reports', label: 'Reports & Analytics', path: '/employee/reports', icon: <FileBarChart2 className="w-5 h-5" /> },
+    { id: 'audit_logs', label: 'Audit Logs', path: '/employee/audit-logs', icon: <ShieldAlert className="w-5 h-5" /> },
   ];
 
   const isPending = !isAdmin && user?.accessStatus === 'PENDING';

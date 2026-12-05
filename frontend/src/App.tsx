@@ -1,6 +1,6 @@
 import { BookFromCenterPage } from './pages/admin/BookFromCenterPage';
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
@@ -79,6 +79,7 @@ const EmployeePageGuard: React.FC<{
   children: React.ReactNode;
 }> = ({ pageId, pageName, children }) => {
   const { user, isAdmin } = useAuth();
+  const [params] = useSearchParams();
 
   if (isAdmin) {
     return <>{children}</>;
@@ -105,6 +106,7 @@ const EmployeePageGuard: React.FC<{
   const permissions = user?.permissions || [];
   const hasPermission =
     permissions.includes(pageId) ||
+    (pageId === 'barcode_sheet_2' && /^[a-f0-9]{24}$/i.test(params.get('batchId') || '') && permissions.includes('import_history')) ||
     (pageId === 'dispatch_entry' && permissions.includes('outgoing_orders_2'));
   if (!hasPermission) {
     return <AccessDeniedPage pageName={pageName} />;
@@ -249,6 +251,94 @@ export const App: React.FC = () => {
                 element={
                   <EmployeePageGuard pageId="barcode_catalog" pageName="Barcode Directory">
                     <BarcodeCatalogPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="book-from-center"
+                element={
+                  <EmployeePageGuard pageId="book_from_center" pageName="Book from Center">
+                    <BookFromCenterPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="damage"
+                element={
+                  <EmployeePageGuard pageId="damage" pageName="Damage">
+                    <DamagePage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="barcode-sheet-2"
+                element={
+                  <EmployeePageGuard pageId="barcode_sheet_2" pageName="Student Barcode Sheet 2">
+                    <BarcodeSheetPage2 />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="import-history"
+                element={
+                  <EmployeePageGuard pageId="import_history" pageName="Import History">
+                    <ImportHistoryPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="dispatch-history"
+                element={
+                  <EmployeePageGuard pageId="dispatch_history" pageName="Dispatch History">
+                    <DispatchHistoryPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="orders"
+                element={
+                  <EmployeePageGuard pageId="all_orders" pageName="All Orders Management">
+                    <AllOrdersPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="book-summary"
+                element={
+                  <EmployeePageGuard pageId="book_summary" pageName="Book Summary">
+                    <BookSummaryPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="failed-attempts"
+                element={
+                  <EmployeePageGuard pageId="tracking" pageName="Tracking & Failed Attempts">
+                    <FailedAttemptsPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="upload-excel"
+                element={
+                  <EmployeePageGuard pageId="import_excel" pageName="Excel Import Orders">
+                    <ExcelUploadPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="reports"
+                element={
+                  <EmployeePageGuard pageId="reports" pageName="Reports & Analytics">
+                    <ReportsPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="audit-logs"
+                element={
+                  <EmployeePageGuard pageId="audit_logs" pageName="Audit Logs">
+                    <AuditLogsPage />
                   </EmployeePageGuard>
                 }
               />
