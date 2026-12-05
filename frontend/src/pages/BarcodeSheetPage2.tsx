@@ -30,6 +30,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { BarcodeDisplay } from '../components/common/BarcodeDisplay';
+import { preparePrintBarcode } from '../utils/printBarcode';
 import { DispatchBoxModal } from '../components/dispatch/DispatchBoxModal';
 import { Modal } from '../components/common/Modal';
 import { SecurityPinModal } from '../components/common/SecurityPinModal';
@@ -541,7 +542,10 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
     const cardsPerPage = columnsPerPage * cardsPerColumn;
     const cardsHtml = filteredOrders.map((order, index) => {
       const barcode = cardElements[index]?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
-      barcode?.querySelector('text')?.remove();
+      if (barcode) {
+        barcode.querySelector('text')?.remove();
+        preparePrintBarcode(barcode);
+      }
       const barcodeSvg = barcode?.outerHTML || '';
       const productNames = (order.products || [])
         .map((product) => product.productName)
@@ -782,6 +786,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
     }
 
     const clone = printContent.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll<SVGSVGElement>('.barcode-cell svg').forEach(preparePrintBarcode);
     // Remove action column from printable copy
     const actions = clone.querySelectorAll('.action-header, .action-cell');
     actions.forEach((el) => el.remove());
@@ -937,7 +942,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               background-color: #f8fafc;
             }
 
-            /* Barcode sizing - Extra Large, Bold & Clear */
+            /* Printed barcode and quiet zones */
             .barcode-cell {
               text-align: center;
               width: 240px !important;

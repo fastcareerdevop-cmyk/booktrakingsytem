@@ -12,7 +12,7 @@ vi.mock('../context/ToastContext', () => ({
   useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }),
 }));
 vi.mock('../components/common/BarcodeDisplay', () => ({
-  BarcodeDisplay: ({ value }: { value: string }) => <svg aria-label={value} />,
+  BarcodeDisplay: ({ value }: { value: string }) => <svg aria-label={value} viewBox="0 0 100 45"><g><rect x="0" width="2" height="30" /></g></svg>,
 }));
 vi.mock('xlsx', async (importOriginal) => ({
   ...await importOriginal<typeof XLSX>(),
@@ -126,13 +126,15 @@ it('opens the selected upload and uses the same card and table print layouts', a
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Print / PDF Sheet' }));
     expect(write.mock.calls[0][0]).toContain('#1 Batch student');
-    expect(write.mock.calls[0][0]).toContain('<svg');
+    expect(write.mock.calls[0][0]).toContain('viewBox="-20 0 140 45"');
+    expect(write.mock.calls[0][0]).toContain('width="1.7"');
 
     fireEvent.click(screen.getByRole('button', { name: /Table Sheet/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Print / PDF Sheet' }));
     expect(write.mock.calls[1][0]).toContain('<table');
     expect(write.mock.calls[1][0]).toContain('Batch student');
-    expect(write.mock.calls[1][0]).toContain('<svg');
+    expect(write.mock.calls[1][0]).toContain('viewBox="-20 0 140 45"');
+    expect(write.mock.calls[1][0]).toContain('width="1.7"');
   } finally {
     open.mockRestore();
   }
