@@ -204,7 +204,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
 
         if (soundEnabled) {
           playOrderCompleteFanfare();
-          speakVoiceAnnouncement('Tracking ID matched successfully! Order fulfilled and stock deducted.');
+          speakVoiceAnnouncement('Tracking ID verified.');
         }
 
         // Show the success screen for one second before automatically moving to next order
@@ -352,7 +352,7 @@ export const DispatchBoxModal: React.FC<DispatchBoxModalProps> = ({
           setScanHistory([]);
           if (soundEnabled) {
             playSuccessChime();
-            speakVoiceAnnouncement(`New order received. Order for ${updatedOrderData.studentName}`);
+            speakVoiceAnnouncement(`Order from ${updatedOrderData.studentName}`);
           }
           setFeedback({
             type: 'success',
