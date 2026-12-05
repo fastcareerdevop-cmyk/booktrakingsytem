@@ -117,6 +117,7 @@ export interface DispatchLog {
   orderItemId: string;
   employeeId: string;
   verifiedBookCode: string;
+  originalBookCode?: string;
   quantity: number;
   dispatchedAt: string;
   result: string;

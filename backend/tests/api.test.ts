@@ -3,7 +3,7 @@ import request from 'supertest';
 import mongoose from 'mongoose';
 import app from '../src/app';
 import { connectDatabase, disconnectDatabase } from '../src/config/db';
-import { Order, DispatchLog, VerificationAttempt, ImportBatch, BookStock } from '../src/models';
+import { Order, DispatchLog, VerificationAttempt, ImportBatch, BookStock, ProductCatalog } from '../src/models';
 import ExcelJS from 'exceljs';
 import { ENV } from '../src/config/env';
 import * as emailService from '../src/services/email.service';
@@ -85,6 +85,93 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data.orders)).toBe(true);
+    });
+  });
+
+  describe('Book barcode updates', () => {
+    it('updates the barcode sheet, stock, catalog and dispatch after editing a book', async () => {
+      const token = `Bearer ${adminToken}`;
+      const trackingId = new mongoose.Types.ObjectId().toString().toUpperCase();
+      const oldCode = `OLD-${trackingId}`;
+      const newCode = `NEW-${trackingId}`;
+      const order = await Order.create({
+        orderCode: trackingId,
+        trackingId,
+        studentName: 'Book Rename Test',
+        mobileNumber: '9000000000',
+        importBatchId: new mongoose.Types.ObjectId(),
+        items: [{ bookCode: oldCode, bookName: 'Old title', requiredQuantity: 2, dispatchedQuantity: 1 }],
+      });
+      const book = await BookStock.create({
+        bookCode: oldCode, bookName: 'Old title', availableQuantity: 2, totalInward: 3, totalDispatched: 1,
+      });
+      const product = await ProductCatalog.create({ productCode: trackingId, productName: 'Test bundle', books: [oldCode] });
+      const log = await DispatchLog.create({
+        orderId: order._id,
+        orderItemId: order.items[0]._id.toString(),
+        employeeId: new mongoose.Types.ObjectId(),
+        verifiedBookCode: oldCode,
+        dispatchedAt: new Date(),
+      });
+
+      try {
+        const rename = await request(app)
+          .put(`/api/stock/book/${oldCode}`)
+          .set('Authorization', token)
+          .send({ bookCode: newCode, bookName: 'New title' });
+        expect(rename.status).toBe(200);
+        const renamedBook = await BookStock.findById(book._id);
+        expect(renamedBook).toMatchObject({ bookCode: newCode, bookName: 'New title', availableQuantity: 2 });
+        expect((await ProductCatalog.findById(product._id))?.books).toEqual([newCode]);
+        expect(await DispatchLog.findById(log._id)).toMatchObject({
+          verifiedBookCode: newCode, originalBookCode: oldCode, bookName: 'New title',
+        });
+
+        const sheet = await request(app)
+          .get('/api/orders/barcode-sheet')
+          .query({ search: trackingId })
+          .set('Authorization', token);
+        expect(sheet.status).toBe(200);
+        expect(sheet.body.data.find((item: { trackingId: string }) => item.trackingId === trackingId)?.items[0])
+          .toMatchObject({ bookCode: newCode, bookName: 'New title', requiredQuantity: 2, dispatchedQuantity: 1 });
+
+        const dispatch = await request(app)
+          .post('/api/dispatch/verify')
+          .set('Authorization', token)
+          .send({ orderId: order._id.toString(), enteredCode: newCode });
+        expect(dispatch.status).toBe(200);
+        expect((await BookStock.findById(book._id))?.availableQuantity).toBe(1);
+        expect(await BookStock.exists({ bookCode: oldCode })).toBeNull();
+      } finally {
+        await Promise.all([
+          Order.deleteOne({ _id: order._id }),
+          ProductCatalog.deleteOne({ _id: product._id }),
+          BookStock.deleteOne({ _id: book._id }),
+          DispatchLog.deleteMany({ orderId: order._id }),
+          VerificationAttempt.deleteMany({ orderId: order._id }),
+        ]);
+      }
+    });
+
+    it('generates distinct book barcodes for simultaneous requests and rejects duplicate manual codes', async () => {
+      const create = (body: { bookName: string; bookCode?: string }) => request(app)
+        .post('/api/stock/barcode-catalog/book')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(body);
+
+      const responses = await Promise.all([create({ bookName: 'First book' }), create({ bookName: 'Second book' })]);
+      try {
+        expect(responses.map((response) => response.status)).toEqual([201, 201]);
+        const codes = responses.map((response) => response.body.data.bookCode);
+        expect(codes[0]).toMatch(/^BOOK-\d+$/);
+        expect(codes[1]).toMatch(/^BOOK-\d+$/);
+        expect(codes[0]).not.toBe(codes[1]);
+        const duplicate = await create({ bookName: 'Duplicate', bookCode: codes[0].toLowerCase() });
+        expect(duplicate.status).toBe(409);
+      } finally {
+        const ids = responses.map((response) => response.body.data?.id).filter(Boolean);
+        await BookStock.deleteMany({ _id: { $in: ids } });
+      }
     });
   });
 

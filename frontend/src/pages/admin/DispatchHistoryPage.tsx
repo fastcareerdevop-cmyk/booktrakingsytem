@@ -153,6 +153,9 @@ export const DispatchHistoryPage: React.FC = () => {
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-slate-900 mr-2">{log.verifiedBookCode}</span>
                         <span className="text-slate-500 text-xs">{log.orderItem?.bookName}</span>
+                        {log.originalBookCode && log.originalBookCode !== log.verifiedBookCode && (
+                          <div className="text-xs text-slate-500">Scanned as {log.originalBookCode}</div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">{log.quantity}</td>
                       <td className="py-3 px-4 text-slate-700 font-medium">{log.employee?.name || 'Employee'}</td>
