@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { Modal } from '../../components/common/Modal';
 
 type Recipient = '' | 'STUDENT' | 'FACULTY' | 'OTHER';
 type ItemType = 'PRODUCT' | 'BOOK';
@@ -27,6 +28,13 @@ interface EditableDispatch extends Dispatch {
 }
 interface History { rows: Dispatch[]; page: number; limit: number; total: number; copies: number }
 
+const dispatchActions = ['Edit', 'View', 'Copy'] as const;
+type DispatchAction = typeof dispatchActions[number];
+
+function dispatchDate(date: string) {
+  return new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+}
+
 const recipients = { STUDENT: 'Student', FACULTY: 'Faculty', OTHER: 'Other' };
 const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 const primaryButton = 'rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
@@ -41,8 +49,9 @@ export function BookFromCenterPage() {
   const { isAdmin } = useAuth();
   const formRef = useRef<HTMLFormElement>(null);
   const [editing, setEditing] = useState<EditableDispatch>();
-  const [loadingEdit, setLoadingEdit] = useState('');
-  const [editError, setEditError] = useState('');
+  const [viewing, setViewing] = useState<EditableDispatch>();
+  const [loadingAction, setLoadingAction] = useState<{ id: string; action: DispatchAction }>();
+  const [actionError, setActionError] = useState('');
 
   const [recipient, setRecipient] = useState<Recipient>('');
   const [name, setName] = useState('');
@@ -119,32 +128,47 @@ export function BookFromCenterPage() {
     setStatus('');
   }
 
-  async function startEdit(id: string) {
-    setLoadingEdit(id);
-    setEditError('');
+  async function runDispatchAction(id: string, action: DispatchAction) {
+    setLoadingAction({ id, action });
+    setActionError('');
     try {
       const { data } = await api.get<{ data: EditableDispatch }>(`/center-dispatches/${encodeURIComponent(id)}`);
       const entry = data.data;
-      if (!editing) createDraft.current = formValues;
-      loadForm({
+      if (action === 'View') {
+        setViewing(entry);
+        return;
+      }
+
+      const contact = {
         recipient: entry.recipientType,
         name: entry.name,
         email: entry.email ?? '',
         mobile: entry.mobile ?? '',
-        remark: entry.remark,
-        receiptNumber: entry.receiptNumber ?? '',
-        itemType: entry.itemType,
-        code: entry.code,
-        productId: entry.productId ?? '',
-        quantity: String(entry.quantity),
-      });
-      setEditing(entry);
+      };
+      if (action === 'Copy') {
+        const draft = createDraft.current ?? formValues;
+        closeEdit();
+        loadForm({ ...draft, ...contact });
+        setStatus('Recipient details copied to the new dispatch form.');
+      } else {
+        if (!editing) createDraft.current = formValues;
+        loadForm({
+          ...contact,
+          remark: entry.remark,
+          receiptNumber: entry.receiptNumber ?? '',
+          itemType: entry.itemType,
+          code: entry.code,
+          productId: entry.productId ?? '',
+          quantity: String(entry.quantity),
+        });
+        setEditing(entry);
+      }
       formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       formRef.current?.focus({ preventScroll: true });
     } catch (error) {
-      setEditError(errorMessage(error, 'Could not open this dispatch for editing.'));
+      setActionError(errorMessage(error, `Could not ${action.toLowerCase()} this dispatch.`));
     } finally {
-      setLoadingEdit('');
+      setLoadingAction(undefined);
     }
   }
 
@@ -202,7 +226,7 @@ export function BookFromCenterPage() {
 
   const dispatch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (inProgress.current || loadingEdit) return;
+    if (inProgress.current || loadingAction) return;
     setAttempted(true);
     setFormError('');
     setStatus('');
@@ -257,7 +281,7 @@ export function BookFromCenterPage() {
       <h1 className="text-2xl font-bold text-slate-900">Book from Center</h1>
       <form ref={formRef} tabIndex={-1} noValidate onSubmit={dispatch} className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5">
         {editing && <h2 className="mb-4 text-lg font-semibold text-slate-900">Edit center dispatch</h2>}
-        <fieldset disabled={saving || Boolean(loadingEdit)} className="grid gap-4 sm:grid-cols-2">
+        <fieldset disabled={saving || Boolean(loadingAction)} className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
             Recipient type
             <select className={inputClass} value={recipient} required {...fieldErrorProps('recipient')} onChange={(event) => {
@@ -275,20 +299,22 @@ export function BookFromCenterPage() {
               <input className={inputClass} required maxLength={160} {...fieldErrorProps('name')} value={name} onChange={(event) => setName(event.target.value)} />
               {fieldError('name')}
             </label>
-            <label className="text-sm font-medium">
-              Email {contactRequired ? '' : '(optional)'}
-              <input className={inputClass} type="email" required={contactRequired} maxLength={254} {...fieldErrorProps('email')} value={email} onChange={(event) => setEmail(event.target.value)} />
-              {fieldError('email')}
-            </label>
-            <label className="text-sm font-medium">
-              Mobile number {contactRequired ? '' : '(optional)'}
-              <input className={inputClass} type="tel" required={contactRequired} maxLength={30} {...fieldErrorProps('mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} />
-              {fieldError('mobile')}
-            </label>
-            <label className="text-sm font-medium">
-              Receipt Number (optional)
-              <input className={inputClass} maxLength={128} value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} />
-            </label>
+            <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+              <label className="text-sm font-medium">
+                Email {contactRequired ? '' : '(optional)'}
+                <input className={inputClass} type="email" required={contactRequired} maxLength={254} {...fieldErrorProps('email')} value={email} onChange={(event) => setEmail(event.target.value)} />
+                {fieldError('email')}
+              </label>
+              <label className="text-sm font-medium">
+                Mobile number {contactRequired ? '' : '(optional)'}
+                <input className={inputClass} type="tel" required={contactRequired} maxLength={30} {...fieldErrorProps('mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} />
+                {fieldError('mobile')}
+              </label>
+              <label className="text-sm font-medium">
+                Receipt Number (optional)
+                <input className={inputClass} maxLength={128} value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} />
+              </label>
+            </div>
             <label className="text-sm font-medium sm:col-span-2">
               Remark
               <textarea className={inputClass} required maxLength={1000} rows={2} {...fieldErrorProps('remark')} value={remark} onChange={(event) => setRemark(event.target.value)} />
@@ -375,7 +401,7 @@ export function BookFromCenterPage() {
         {historyError && <p role="alert" className="mt-3 text-sm text-rose-700">{historyError}{' '}
           <button type="button" className="underline" onClick={() => setHistoryReload((value) => value + 1)}>Retry</button>
         </p>}
-        {editError && <p role="alert" className="mt-3 text-sm text-rose-700">{editError}</p>}
+        {actionError && <p role="alert" className="mt-3 text-sm text-rose-700">{actionError}</p>}
         {historyLoading ? <p className="mt-4 text-sm text-slate-500">Loading history…</p> : history && (
           history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">No matching dispatches.</p> : (
             <>
@@ -388,7 +414,7 @@ export function BookFromCenterPage() {
                   </tr></thead>
                   <tbody className="divide-y divide-slate-200">
                     {history.rows.map((row) => <tr key={row._id} className="align-top">
-                      <td className="whitespace-nowrap px-3 py-2">{new Date(row.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{dispatchDate(row.createdAt)}</td>
                       <td className="px-3 py-2">{row.name}<div className="text-slate-500">{recipients[row.recipientType]}</div></td>
                       <td className="px-3 py-2">{row.code}<div className="text-slate-500">{row.itemType === 'PRODUCT' ? 'Product bundle' : 'Single book'}</div></td>
                       <td className="px-3 py-2">
@@ -400,15 +426,20 @@ export function BookFromCenterPage() {
                       <td className="break-words px-3 py-2">{row.remark}</td>
                       {isAdmin && (
                         <td className="px-3 py-2">
-                          <button
-                            type="button"
-                            className={secondaryButton}
-                            disabled={saving || Boolean(loadingEdit)}
-                            aria-label={`Edit dispatch for ${row.name}`}
-                            onClick={() => void startEdit(row._id)}
-                          >
-                            {loadingEdit === row._id ? 'Loading…' : 'Edit'}
-                          </button>
+                          <div className="flex gap-2">
+                            {dispatchActions.map(action => (
+                              <button
+                                key={action}
+                                type="button"
+                                className={secondaryButton}
+                                disabled={saving || Boolean(loadingAction)}
+                                aria-label={`${action} dispatch for ${row.name}`}
+                                onClick={() => void runDispatchAction(row._id, action)}
+                              >
+                                {loadingAction?.id === row._id && loadingAction.action === action ? 'Loading…' : action}
+                              </button>
+                            ))}
+                          </div>
                         </td>
                       )}
                     </tr>)}
@@ -426,6 +457,41 @@ export function BookFromCenterPage() {
           )
         )}
       </section>
+      {viewing && (
+        <Modal isOpen onClose={() => setViewing(undefined)} title="Center dispatch details" maxWidth="lg">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2">
+            {[
+              ['Date', dispatchDate(viewing.createdAt)],
+              ['Recipient type', recipients[viewing.recipientType]],
+              ['Name', viewing.name],
+              ['Email', viewing.email],
+              ['Mobile number', viewing.mobile],
+              ['Receipt Number', viewing.receiptNumber],
+              [viewing.itemType === 'PRODUCT' ? 'Product bundle' : 'Single book', viewing.code],
+              ['Quantity', viewing.quantity],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="font-medium text-slate-700">{label}</dt>
+                <dd className="break-words">{value || '—'}</dd>
+              </div>
+            ))}
+            <div className="sm:col-span-2">
+              <dt className="font-medium text-slate-700">Books removed</dt>
+              <dd>
+                <ul className="space-y-1">
+                  {viewing.books.map(book => (
+                    <li key={book.bookCode}>{book.bookCode} · {book.bookName} · {book.quantity} removed · {book.remainingStock} left</li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="font-medium text-slate-700">Remark</dt>
+              <dd className="whitespace-pre-wrap break-words">{viewing.remark}</dd>
+            </div>
+          </dl>
+        </Modal>
+      )}
     </div>
   );
 }
