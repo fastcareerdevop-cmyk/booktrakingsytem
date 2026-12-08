@@ -19,6 +19,7 @@ const dispatchDetails = z.object({
   code: z.string().trim().min(1).max(128).transform(normalizeCode),
   productId: z.string().regex(/^[0-9a-f]{24}$/i).optional(),
   quantity: z.number().int().min(1).max(1000),
+  receiptNumber: z.string().trim().max(128).optional(),
 });
 
 function validateRecipient({ recipientType, email, mobile }: z.infer<typeof dispatchDetails>, ctx: z.RefinementCtx) {
@@ -32,10 +33,14 @@ export const centerDispatchUpdateInput = dispatchDetails.extend({ revision: z.nu
 
 type DispatchInput = z.infer<typeof centerDispatchInput>;
 
-const detailFields = dispatchDetails.keyof().options;
+const detailFields = dispatchDetails.omit({ receiptNumber: true }).keyof().options;
 
 function requestFingerprint(readField: (field: keyof z.infer<typeof dispatchDetails>) => unknown) {
-  return createHash('sha256').update(JSON.stringify(detailFields.map(readField))).digest('hex');
+  const fields = detailFields.map(readField);
+  const receiptNumber = readField('receiptNumber');
+  // Preserve fingerprints from requests made before receipt numbers were supported.
+  if (receiptNumber) fields.push(receiptNumber);
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 }
 
 async function resolveBookCodes(details: z.infer<typeof dispatchDetails>, session: ClientSession) {
@@ -65,7 +70,8 @@ export async function dispatchFromCenter(userId: string, input: DispatchInput) {
     if (!existing) return null;
     const sameRequest = existing.createFingerprint
       ? existing.createFingerprint === fingerprint
-      : Object.entries(details).every(([field, value]) => existing.get(field) === value);
+      : Object.entries(details).every(([field, value]) =>
+        field === 'receiptNumber' ? (existing.receiptNumber ?? '') === (value ?? '') : existing.get(field) === value);
     if (existing.dispatchedBy.toString() !== userId || !sameRequest) {
       throw { statusCode: 409, code: 'REQUEST_CONFLICT', message: 'This dispatch request has already been used.' };
     }

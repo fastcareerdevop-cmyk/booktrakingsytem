@@ -15,6 +15,7 @@ interface Dispatch {
   code: string;
   books: IssuedBook[];
   remark: string;
+  receiptNumber?: string;
   createdAt: string;
 }
 interface EditableDispatch extends Dispatch {
@@ -48,6 +49,7 @@ export function BookFromCenterPage() {
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [remark, setRemark] = useState('');
+  const [receiptNumber, setReceiptNumber] = useState('');
   const [itemType, setItemType] = useState<ItemType>('PRODUCT');
   const [code, setCode] = useState('');
   const [productId, setProductId] = useState('');
@@ -98,7 +100,7 @@ export function BookFromCenterPage() {
     return () => controller.abort();
   }, [historyPage, historyBook, historyReload]);
 
-  const formValues = { recipient, name, email, mobile, remark, itemType, code, productId, quantity };
+  const formValues = { recipient, name, email, mobile, remark, receiptNumber, itemType, code, productId, quantity };
   const createDraft = useRef<typeof formValues>();
 
   function loadForm(values: typeof formValues) {
@@ -107,6 +109,7 @@ export function BookFromCenterPage() {
     setEmail(values.email);
     setMobile(values.mobile);
     setRemark(values.remark);
+    setReceiptNumber(values.receiptNumber);
     setItemType(values.itemType);
     setCode(values.code);
     setProductId(values.productId);
@@ -129,6 +132,7 @@ export function BookFromCenterPage() {
         email: entry.email ?? '',
         mobile: entry.mobile ?? '',
         remark: entry.remark,
+        receiptNumber: entry.receiptNumber ?? '',
         itemType: entry.itemType,
         code: entry.code,
         productId: entry.productId ?? '',
@@ -205,7 +209,7 @@ export function BookFromCenterPage() {
     if (!recipient || Object.values(errors).some(Boolean)) return;
     const fields = {
       recipientType: recipient, name: name.trim(), email: email.trim(), mobile: mobile.trim(),
-      remark: remark.trim(), itemType, code: cleanCode, quantity: Number(quantity),
+      remark: remark.trim(), receiptNumber: receiptNumber.trim(), itemType, code: cleanCode, quantity: Number(quantity),
       ...(itemType === 'PRODUCT' ? { productId: originalItem ? originalItem.productId : selectedProduct?.id } : {}),
     };
     inProgress.current = true;
@@ -230,6 +234,7 @@ export function BookFromCenterPage() {
       setEmail('');
       setMobile('');
       setRemark('');
+      setReceiptNumber('');
       setCode('');
       setProductId('');
       setQuantity('1');
@@ -279,6 +284,10 @@ export function BookFromCenterPage() {
               Mobile number {contactRequired ? '' : '(optional)'}
               <input className={inputClass} type="tel" required={contactRequired} maxLength={30} {...fieldErrorProps('mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} />
               {fieldError('mobile')}
+            </label>
+            <label className="text-sm font-medium">
+              Receipt Number (optional)
+              <input className={inputClass} maxLength={128} value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} />
             </label>
             <label className="text-sm font-medium sm:col-span-2">
               Remark
@@ -373,7 +382,7 @@ export function BookFromCenterPage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-700"><tr>
-                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Remark', ...(isAdmin ? ['Actions'] : [])].map((heading) =>
+                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Receipt Number', 'Remark', ...(isAdmin ? ['Actions'] : [])].map((heading) =>
                       <th key={heading} scope="col" className="px-3 py-2">{heading}</th>
                     )}
                   </tr></thead>
@@ -387,6 +396,7 @@ export function BookFromCenterPage() {
                           <li key={book.bookCode}>{book.bookCode} · {book.quantity} removed · {book.remainingStock} left</li>
                         )}</ul>
                       </td>
+                      <td className="break-all px-3 py-2">{row.receiptNumber || '—'}</td>
                       <td className="break-words px-3 py-2">{row.remark}</td>
                       {isAdmin && (
                         <td className="px-3 py-2">

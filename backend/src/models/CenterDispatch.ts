@@ -6,6 +6,7 @@ const centerDispatchSchema = new Schema({
   name: { type: String, required: true },
   email: String,
   mobile: String,
+  receiptNumber: { type: String, trim: true, maxlength: 128 },
   remark: { type: String, required: true },
   itemType: { type: String, enum: ['PRODUCT', 'BOOK'], required: true },
   code: { type: String, required: true },
