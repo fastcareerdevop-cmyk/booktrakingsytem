@@ -18,6 +18,9 @@ const centerDispatchSchema = new Schema({
     quantity: { type: Number, required: true },
     remainingStock: { type: Number, required: true },
   }],
+  revision: { type: Number, default: 0 },
+  createFingerprint: String,
+  updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   dispatchedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 

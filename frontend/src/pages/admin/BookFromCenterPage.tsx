@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 type Recipient = '' | 'STUDENT' | 'FACULTY' | 'OTHER';
 type ItemType = 'PRODUCT' | 'BOOK';
@@ -16,6 +17,13 @@ interface Dispatch {
   remark: string;
   createdAt: string;
 }
+interface EditableDispatch extends Dispatch {
+  email?: string;
+  mobile?: string;
+  productId?: string;
+  quantity: number;
+  revision: number;
+}
 interface History { rows: Dispatch[]; page: number; limit: number; total: number; copies: number }
 
 const recipients = { STUDENT: 'Student', FACULTY: 'Faculty', OTHER: 'Other' };
@@ -29,6 +37,12 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function BookFromCenterPage() {
+  const { isAdmin } = useAuth();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [editing, setEditing] = useState<EditableDispatch>();
+  const [loadingEdit, setLoadingEdit] = useState('');
+  const [editError, setEditError] = useState('');
+
   const [recipient, setRecipient] = useState<Recipient>('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -84,6 +98,58 @@ export function BookFromCenterPage() {
     return () => controller.abort();
   }, [historyPage, historyBook, historyReload]);
 
+  const formValues = { recipient, name, email, mobile, remark, itemType, code, productId, quantity };
+  const createDraft = useRef<typeof formValues>();
+
+  function loadForm(values: typeof formValues) {
+    setRecipient(values.recipient);
+    setName(values.name);
+    setEmail(values.email);
+    setMobile(values.mobile);
+    setRemark(values.remark);
+    setItemType(values.itemType);
+    setCode(values.code);
+    setProductId(values.productId);
+    setQuantity(values.quantity);
+    setAttempted(false);
+    setFormError('');
+    setStatus('');
+  }
+
+  async function startEdit(id: string) {
+    setLoadingEdit(id);
+    setEditError('');
+    try {
+      const { data } = await api.get<{ data: EditableDispatch }>(`/center-dispatches/${encodeURIComponent(id)}`);
+      const entry = data.data;
+      if (!editing) createDraft.current = formValues;
+      loadForm({
+        recipient: entry.recipientType,
+        name: entry.name,
+        email: entry.email ?? '',
+        mobile: entry.mobile ?? '',
+        remark: entry.remark,
+        itemType: entry.itemType,
+        code: entry.code,
+        productId: entry.productId ?? '',
+        quantity: String(entry.quantity),
+      });
+      setEditing(entry);
+      formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      formRef.current?.focus({ preventScroll: true });
+    } catch (error) {
+      setEditError(errorMessage(error, 'Could not open this dispatch for editing.'));
+    } finally {
+      setLoadingEdit('');
+    }
+  }
+
+  function closeEdit() {
+    if (createDraft.current) loadForm(createDraft.current);
+    createDraft.current = undefined;
+    setEditing(undefined);
+  }
+
   const cleanCode = code.trim().toUpperCase();
   const activeBooks = catalog?.books.filter((book) => book.isActive) ?? [];
   const activeProducts = catalog?.products.filter((product) => product.isActive && product.books.length) ?? [];
@@ -91,8 +157,14 @@ export function BookFromCenterPage() {
   const selectedProduct = matchingProducts.find((product) => product.id === productId)
     ?? (matchingProducts.length === 1 ? matchingProducts[0] : undefined);
   const selectedBook = activeBooks.find((book) => book.bookCode === cleanCode);
-  const ready = itemType === 'PRODUCT' ? Boolean(selectedProduct) : Boolean(selectedBook);
-  const bookCodes = itemType === 'PRODUCT' ? selectedProduct?.books ?? [] : selectedBook ? [selectedBook.bookCode] : [];
+  const originalItem = editing && editing.code === cleanCode && editing.itemType === itemType &&
+    (editing.productId ?? '') === productId ? editing : undefined;
+  const ready = Boolean(originalItem || (itemType === 'PRODUCT' ? selectedProduct : selectedBook));
+  const bookCodes = originalItem?.books.map(book => book.bookCode)
+    ?? (itemType === 'PRODUCT' ? selectedProduct?.books ?? [] : selectedBook ? [selectedBook.bookCode] : []);
+  const originalOption = Boolean(originalItem &&
+    (itemType === 'PRODUCT' ? !originalItem.productId || !selectedProduct : !selectedBook));
+  const selectValue = originalOption ? 'original' : itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? '';
   const stockByCode = new Map(activeBooks.map((book) => [book.bookCode, book]));
   const contactRequired = recipient !== 'FACULTY';
 
@@ -126,7 +198,7 @@ export function BookFromCenterPage() {
 
   const dispatch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (inProgress.current) return;
+    if (inProgress.current || loadingEdit) return;
     setAttempted(true);
     setFormError('');
     setStatus('');
@@ -134,13 +206,21 @@ export function BookFromCenterPage() {
     const fields = {
       recipientType: recipient, name: name.trim(), email: email.trim(), mobile: mobile.trim(),
       remark: remark.trim(), itemType, code: cleanCode, quantity: Number(quantity),
-      ...(itemType === 'PRODUCT' ? { productId: selectedProduct?.id } : {}),
+      ...(itemType === 'PRODUCT' ? { productId: originalItem ? originalItem.productId : selectedProduct?.id } : {}),
     };
-    const payload = JSON.stringify(fields);
-    if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
     inProgress.current = true;
     setSaving(true);
     try {
+      if (editing) {
+        await api.put(`/center-dispatches/${encodeURIComponent(editing._id)}`, { ...fields, revision: editing.revision });
+        closeEdit();
+        setStatus('Center dispatch updated.');
+        setHistoryReload(value => value + 1);
+        setCatalogReload(value => value + 1);
+        return;
+      }
+      const payload = JSON.stringify(fields);
+      if (pending.current?.payload !== payload) pending.current = { payload, id: crypto.randomUUID() };
       const { data } = await api.post('/center-dispatches', { ...fields, requestId: pending.current.id });
       const books: IssuedBook[] = data.data.books;
       setStatus(`Dispatched ${books.reduce((sum, book) => sum + book.quantity, 0)} copies from main stock.`);
@@ -158,7 +238,9 @@ export function BookFromCenterPage() {
       setHistoryReload((value) => value + 1);
       setCatalogReload((value) => value + 1);
     } catch (error) {
-      setFormError(errorMessage(error, 'Could not confirm dispatch. Retry with the same details to check or complete it.'));
+      setFormError(errorMessage(error, editing
+        ? 'Could not update the dispatch. Reopen it to confirm the latest details.'
+        : 'Could not confirm dispatch. Retry with the same details to check or complete it.'));
     } finally {
       inProgress.current = false;
       setSaving(false);
@@ -168,8 +250,9 @@ export function BookFromCenterPage() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold text-slate-900">Book from Center</h1>
-      <form noValidate onSubmit={dispatch} className="rounded-xl border border-slate-200 bg-white p-5">
-        <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
+      <form ref={formRef} tabIndex={-1} noValidate onSubmit={dispatch} className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5">
+        {editing && <h2 className="mb-4 text-lg font-semibold text-slate-900">Edit center dispatch</h2>}
+        <fieldset disabled={saving || Boolean(loadingEdit)} className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">
             Recipient type
             <select className={inputClass} value={recipient} required {...fieldErrorProps('recipient')} onChange={(event) => {
@@ -215,14 +298,16 @@ export function BookFromCenterPage() {
             </label>
             <label className="text-sm font-medium">
               {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}
-              <select className={inputClass} required {...fieldErrorProps('code')} value={itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? ''}
+              <select className={inputClass} required {...fieldErrorProps('code')} value={selectValue}
                 onChange={(event) => {
                   const value = event.target.value;
+                  if (value === 'original') return;
                   const product = itemType === 'PRODUCT' ? activeProducts.find((entry) => entry.id === value) : undefined;
                   setCode(itemType === 'PRODUCT' ? product?.productCode ?? '' : value);
                   setProductId(product?.id ?? '');
                 }}>
                 <option value="">{matchingProducts.length > 1 ? 'Choose the exact product' : 'Select a code'}</option>
+                {originalOption && <option value="original">{originalItem?.code} · Original dispatch item</option>}
                 {itemType === 'PRODUCT'
                   ? activeProducts.map((product) => <option key={product.id} value={product.id}>{product.productCode} · {product.productName}</option>)
                   : activeBooks.map((book) => <option key={book.bookCode} value={book.bookCode}>{book.bookCode} · {book.bookName}</option>)}
@@ -247,15 +332,16 @@ export function BookFromCenterPage() {
             {bookCodes.length > 0 && (
               <ul className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm sm:col-span-2" aria-label="Books in this dispatch">
                 {bookCodes.map((bookCode) => (
-                  <li key={bookCode}>{bookCode} {stockByCode.get(bookCode)?.bookName} · {stockByCode.get(bookCode)?.availableQuantity ?? 0} in stock</li>
+                  <li key={bookCode}>{bookCode} {stockByCode.get(bookCode)?.bookName}{stockByCode.has(bookCode) && ` · ${stockByCode.get(bookCode)?.availableQuantity} in stock`}</li>
                 ))}
               </ul>
             )}
           </>}
-          <div className="sm:col-span-2">
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
             <button className={primaryButton} type="submit" disabled={saving}>
-              {saving ? 'Dispatching…' : 'Dispatch books'}
+              {editing ? saving ? 'Updating…' : 'Update dispatch' : saving ? 'Dispatching…' : 'Dispatch books'}
             </button>
+            {editing && <button className={secondaryButton} type="button" onClick={closeEdit}>Cancel</button>}
           </div>
         </fieldset>
         {formError && <p role="alert" className="mt-3 text-sm text-rose-700">{formError}</p>}
@@ -280,13 +366,14 @@ export function BookFromCenterPage() {
         {historyError && <p role="alert" className="mt-3 text-sm text-rose-700">{historyError}{' '}
           <button type="button" className="underline" onClick={() => setHistoryReload((value) => value + 1)}>Retry</button>
         </p>}
+        {editError && <p role="alert" className="mt-3 text-sm text-rose-700">{editError}</p>}
         {historyLoading ? <p className="mt-4 text-sm text-slate-500">Loading history…</p> : history && (
           history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">No matching dispatches.</p> : (
             <>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-700"><tr>
-                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Remark'].map((heading) =>
+                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Remark', ...(isAdmin ? ['Actions'] : [])].map((heading) =>
                       <th key={heading} scope="col" className="px-3 py-2">{heading}</th>
                     )}
                   </tr></thead>
@@ -301,6 +388,19 @@ export function BookFromCenterPage() {
                         )}</ul>
                       </td>
                       <td className="break-words px-3 py-2">{row.remark}</td>
+                      {isAdmin && (
+                        <td className="px-3 py-2">
+                          <button
+                            type="button"
+                            className={secondaryButton}
+                            disabled={saving || Boolean(loadingEdit)}
+                            aria-label={`Edit dispatch for ${row.name}`}
+                            onClick={() => void startEdit(row._id)}
+                          >
+                            {loadingEdit === row._id ? 'Loading…' : 'Edit'}
+                          </button>
+                        </td>
+                      )}
                     </tr>)}
                   </tbody>
                 </table>
