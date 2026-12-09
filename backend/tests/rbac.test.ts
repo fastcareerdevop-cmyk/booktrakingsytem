@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import app from '../src/app';
 import { connectDatabase, disconnectDatabase } from '../src/config/db';
 import { User, RbacAuditLog } from '../src/models';
@@ -219,6 +220,12 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
         expect(response.status).toBe(403);
         expect(response.body.code).toBe('PAGE_ACCESS_DENIED');
       }
+      const dispatchEndpoint = `/api/center-dispatches/${randomUUID()}`;
+      const deniedDetails = await request(app).get(dispatchEndpoint).set('Authorization', employeeAuth);
+      const deniedEdit = await request(app).put(dispatchEndpoint).set('Authorization', employeeAuth).send({});
+      expect(deniedDetails.body.code).toBe('PAGE_ACCESS_DENIED');
+      expect(deniedEdit.body.code).toBe('PAGE_ACCESS_DENIED');
+
       const grant = await request(app)
         .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
         .set('Authorization', adminAuth)
@@ -229,6 +236,11 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
         const response = await request(app).get(endpoint).set('Authorization', employeeAuth);
         expect(response.status).toBe(200);
       }
+      const allowedDetails = await request(app).get(dispatchEndpoint).set('Authorization', employeeAuth);
+      expect(allowedDetails.status).toBe(404);
+      expect(allowedDetails.body.code).toBe('DISPATCH_NOT_FOUND');
+      const allowedEdit = await request(app).put(dispatchEndpoint).set('Authorization', employeeAuth).send({});
+      expect(allowedEdit.status).toBe(400);
       const unscoped = await request(app).get('/api/orders/barcode-sheet').set('Authorization', employeeAuth);
       expect(unscoped.status).toBe(403);
       const scoped = await request(app).get('/api/orders/barcode-sheet')

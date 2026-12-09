@@ -1,6 +1,5 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useId, useRef, useState } from 'react';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
 
 type Recipient = '' | 'STUDENT' | 'FACULTY' | 'OTHER';
@@ -45,8 +44,83 @@ function errorMessage(error: unknown, fallback: string) {
   return data?.details?.[0]?.message || data?.message || fallback;
 }
 
+interface CodeDropdownProps {
+  label: string;
+  value: string;
+  placeholder: string;
+  options: { value: string; label: string }[];
+  onSelect: (value: string) => void;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+}
+
+function CodeDropdown({ label, value, placeholder, options, onSelect, ...errorProps }: CodeDropdownProps) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const selected = options.find((option) => option.value === value);
+  const matches = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  function choose(value: string) {
+    onSelect(value);
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return (
+    <div className="relative text-sm font-medium"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          event.preventDefault();
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}>
+      <span id={`${id}-label`}>{label}</span>
+      <button ref={trigger} type="button" className={`${inputClass} flex items-center justify-between gap-2 text-left`}
+        aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open} aria-controls={open ? `${id}-choices` : undefined}
+        {...errorProps} onMouseDown={(event) => { if (open) event.preventDefault(); }}
+        onClick={() => {
+          setQuery('');
+          setOpen(!open);
+          if (open) trigger.current?.focus();
+        }}>
+        <span id={`${id}-value`}>{selected?.label ?? placeholder}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div id={`${id}-choices`} className="absolute z-10 mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 shadow-lg">
+          <input autoFocus autoComplete="off" type="search" aria-label={`Search ${label.toLowerCase()}`}
+            placeholder="Search by code or name" className={inputClass} value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                if (matches.length === 1) choose(matches[0].value);
+              }
+            }} />
+          <div className="mt-2 max-h-60 overflow-y-auto">
+            {matches.map((option) => (
+              <button key={option.value} type="button" aria-pressed={option.value === value}
+                className="block w-full rounded px-3 py-2 text-left hover:bg-slate-100 focus-visible:bg-slate-100 aria-pressed:bg-slate-100"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(option.value)}>
+                {option.label}
+              </button>
+            ))}
+            {!matches.length && <p role="status" className="px-3 py-2 text-slate-600">No matching codes.</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BookFromCenterPage() {
-  const { isAdmin } = useAuth();
   const formRef = useRef<HTMLFormElement>(null);
   const [editing, setEditing] = useState<EditableDispatch>();
   const [viewing, setViewing] = useState<EditableDispatch>();
@@ -193,6 +267,10 @@ export function BookFromCenterPage() {
   const originalOption = Boolean(originalItem &&
     (itemType === 'PRODUCT' ? !originalItem.productId || !selectedProduct : !selectedBook));
   const selectValue = originalOption ? 'original' : itemType === 'PRODUCT' ? selectedProduct?.id ?? '' : selectedBook?.bookCode ?? '';
+  const codeOptions = itemType === 'PRODUCT'
+    ? activeProducts.map((product) => ({ value: product.id, label: `${product.productCode} · ${product.productName}` }))
+    : activeBooks.map((book) => ({ value: book.bookCode, label: `${book.bookCode} · ${book.bookName}` }));
+  if (originalOption) codeOptions.unshift({ value: 'original', label: `${originalItem?.code} · Original dispatch item` });
   const stockByCode = new Map(activeBooks.map((book) => [book.bookCode, book]));
   const contactRequired = recipient !== 'FACULTY';
 
@@ -331,23 +409,20 @@ export function BookFromCenterPage() {
                 <option value="BOOK">Single book</option>
               </select>
             </label>
-            <label className="text-sm font-medium">
-              {itemType === 'PRODUCT' ? 'Product code' : 'Book code'}
-              <select className={inputClass} required {...fieldErrorProps('code')} value={selectValue}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === 'original') return;
-                  const product = itemType === 'PRODUCT' ? activeProducts.find((entry) => entry.id === value) : undefined;
-                  setCode(itemType === 'PRODUCT' ? product?.productCode ?? '' : value);
-                  setProductId(product?.id ?? '');
-                }}>
-                <option value="">{matchingProducts.length > 1 ? 'Choose the exact product' : 'Select a code'}</option>
-                {originalOption && <option value="original">{originalItem?.code} · Original dispatch item</option>}
-                {itemType === 'PRODUCT'
-                  ? activeProducts.map((product) => <option key={product.id} value={product.id}>{product.productCode} · {product.productName}</option>)
-                  : activeBooks.map((book) => <option key={book.bookCode} value={book.bookCode}>{book.bookCode} · {book.bookName}</option>)}
-              </select>
-            </label>
+            <CodeDropdown
+              key={itemType}
+              label={itemType === 'PRODUCT' ? 'Product code' : 'Book code'}
+              value={selectValue}
+              placeholder={itemType === 'PRODUCT' && matchingProducts.length > 1 ? 'Choose the exact product' : 'Select a code'}
+              options={codeOptions}
+              {...fieldErrorProps('code')}
+              onSelect={(value) => {
+                if (value === 'original') return;
+                const product = itemType === 'PRODUCT' ? activeProducts.find((entry) => entry.id === value) : undefined;
+                setCode(itemType === 'PRODUCT' ? product?.productCode ?? '' : value);
+                setProductId(product?.id ?? '');
+              }}
+            />
             <label className="text-sm font-medium">
               Or scan or type {itemType === 'PRODUCT' ? 'product code' : 'book code'}
               <input className={inputClass} required {...fieldErrorProps('code')} maxLength={128} value={code} autoComplete="off"
@@ -408,7 +483,7 @@ export function BookFromCenterPage() {
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-700"><tr>
-                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Receipt Number', 'Remark', ...(isAdmin ? ['Actions'] : [])].map((heading) =>
+                    {['Date', 'Recipient', 'Dispatched item', 'Books removed', 'Receipt Number', 'Remark', 'Actions'].map((heading) =>
                       <th key={heading} scope="col" className="px-3 py-2">{heading}</th>
                     )}
                   </tr></thead>
@@ -424,24 +499,22 @@ export function BookFromCenterPage() {
                       </td>
                       <td className="break-all px-3 py-2">{row.receiptNumber || '—'}</td>
                       <td className="break-words px-3 py-2">{row.remark}</td>
-                      {isAdmin && (
-                        <td className="px-3 py-2">
-                          <div className="flex gap-2">
-                            {dispatchActions.map(action => (
-                              <button
-                                key={action}
-                                type="button"
-                                className={secondaryButton}
-                                disabled={saving || Boolean(loadingAction)}
-                                aria-label={`${action} dispatch for ${row.name}`}
-                                onClick={() => void runDispatchAction(row._id, action)}
-                              >
-                                {loadingAction?.id === row._id && loadingAction.action === action ? 'Loading…' : action}
-                              </button>
-                            ))}
-                          </div>
-                        </td>
-                      )}
+                      <td className="px-3 py-2">
+                        <div className="flex gap-2">
+                          {dispatchActions.map(action => (
+                            <button
+                              key={action}
+                              type="button"
+                              className={secondaryButton}
+                              disabled={saving || Boolean(loadingAction)}
+                              aria-label={`${action} dispatch for ${row.name}`}
+                              onClick={() => void runDispatchAction(row._id, action)}
+                            >
+                              {loadingAction?.id === row._id && loadingAction.action === action ? 'Loading…' : action}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
                     </tr>)}
                   </tbody>
                 </table>
