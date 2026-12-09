@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, AuthenticatedRequest, requireRole } from '../middleware/auth';
+import { authenticate, AuthenticatedRequest } from '../middleware/auth';
 import { requirePagePermission } from '../middleware/rbac';
 import { centerDispatchInput, centerDispatchUpdateInput, dispatchFromCenter, getCenterDispatch, listCenterDispatches, updateCenterDispatch } from '../services/centerDispatch.service';
 import { successResponse } from '../utils/response';
@@ -29,7 +29,7 @@ router.post('/', async (req: AuthenticatedRequest, res, next) => {
   }
 });
 
-router.get('/:id', requireRole('ADMIN'), async (req, res, next) => {
+router.get('/:id', async (req, res, next) => {
   try {
     const id = z.string().min(1).max(128).parse(req.params.id);
     res.set('Cache-Control', 'no-store');
@@ -39,7 +39,7 @@ router.get('/:id', requireRole('ADMIN'), async (req, res, next) => {
   }
 });
 
-router.put('/:id', requireRole('ADMIN'), async (req: AuthenticatedRequest, res, next) => {
+router.put('/:id', async (req: AuthenticatedRequest, res, next) => {
   try {
     const id = z.string().min(1).max(128).parse(req.params.id);
     const dispatch = await updateCenterDispatch(req.user!.id, id, centerDispatchUpdateInput.parse(req.body));
