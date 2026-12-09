@@ -1,11 +1,12 @@
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { ENV } from '../config/env';
+import { dispatchEmailText, type DispatchEmailDetails } from './dispatchEmail.template';
 
 // ─── Resend HTTP REST API client (Port 443 — bypasses all Render SMTP port blocks) ───
 const resendClient = ENV.RESEND_API_KEY ? new Resend(ENV.RESEND_API_KEY) : null;
 
-// ─── Gmail SMTP transport (fallback for local development only) ─────────────────
+// ─── Nodemailer SMTP transport ───────────────────────────────────────────────────
 const hasSmtpConfig = Boolean(ENV.SMTP_HOST && ENV.SMTP_USER && ENV.SMTP_PASS);
 function createSmtpTransport() {
   if (!hasSmtpConfig) return null;
@@ -13,6 +14,11 @@ function createSmtpTransport() {
     host: ENV.SMTP_HOST,
     port: ENV.SMTP_PORT,
     secure: ENV.SMTP_PORT === 465,
+    pool: true,
+    maxConnections: 3,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
     auth: {
       user: ENV.SMTP_USER,
       pass: ENV.SMTP_PASS,
@@ -30,7 +36,6 @@ export async function verifyEmailTransport() {
 
   if (resendClient) {
     console.info('[EMAIL] Resend HTTP API configured and active (HTTPS port 443).');
-    return;
   }
 
   if (smtpTransporter) {
@@ -41,7 +46,7 @@ export async function verifyEmailTransport() {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`[EMAIL] SMTP transport check failed: ${message}`);
     }
-  } else {
+  } else if (!resendClient) {
     console.warn('[EMAIL] No transport configured. Set RESEND_API_KEY or SMTP_HOST+SMTP_USER+SMTP_PASS.');
   }
 }
@@ -53,7 +58,9 @@ export async function sendOrderEmail(
     trackingId: string;
     orderCode?: string;
   },
-  items: Array<{ bookCode: string; bookName: string; requiredQuantity: number; dispatchedQuantity: number }>
+  items: Array<{ bookCode: string; bookName: string; requiredQuantity: number; dispatchedQuantity: number }>,
+  preferredTransport: 'resend' | 'smtp' = 'resend',
+  dispatch?: DispatchEmailDetails,
 ) {
   if (!student.email) {
     return { sent: false, reason: 'NO_EMAIL' };
@@ -62,6 +69,18 @@ export async function sendOrderEmail(
   if (!ENV.EMAIL_ENABLED || (!resendClient && !smtpTransporter)) {
     console.warn('[EMAIL] Not sent: EMAIL_ENABLED is false or no transport (Resend/SMTP) configured.');
     return { sent: false, fallback: true, reason: 'NOT_CONFIGURED' };
+  }
+
+  if (dispatch) {
+    if (!smtpTransporter) return { sent: false, reason: 'SMTP_NOT_CONFIGURED' };
+    const info = await smtpTransporter.sendMail({
+      from: 'FAST Education <dispatch@fast.edu.in>',
+      to: student.email,
+      subject: `Your FAST Education books have been dispatched - ${student.trackingId}`,
+      text: dispatchEmailText(student.name, student.trackingId, dispatch),
+    });
+    if (!info.accepted.length) return { sent: false, reason: 'SMTP_REJECTED' };
+    return { sent: true, messageId: info.messageId, fallback: false };
   }
 
   const itemRows = items
@@ -101,8 +120,7 @@ export async function sendOrderEmail(
     .map((item) => `${item.bookCode} - ${item.bookName} (${item.requiredQuantity} required, ${item.dispatchedQuantity} dispatched)`)
     .join('\n')}`;
 
-  // 1. Resend HTTP REST API (bypasses Render SMTP port blocks)
-  if (resendClient) {
+  if (resendClient && (preferredTransport === 'resend' || !smtpTransporter)) {
     const from = ENV.SMTP_FROM && !ENV.SMTP_FROM.includes('fastdispatch.in') && !ENV.SMTP_FROM.includes('AAPKI')
       ? ENV.SMTP_FROM
       : 'FAST DISPATCH PRO <onboarding@resend.dev>';
@@ -129,7 +147,6 @@ export async function sendOrderEmail(
     }
   }
 
-  // 2. SMTP fallback (for local development)
   if (smtpTransporter) {
     const fromAddress = ENV.SMTP_FROM || ENV.SMTP_USER || 'noreply@fastdispatch.in';
     const info = await smtpTransporter.sendMail({
@@ -139,6 +156,7 @@ export async function sendOrderEmail(
       html,
       text,
     });
+    if (!info.accepted.length) return { sent: false, reason: 'SMTP_REJECTED' };
     return { sent: true, messageId: info.messageId, fallback: false };
   }
 

@@ -22,6 +22,7 @@ export interface IOrder extends Document {
   weight?: string;
   city?: string;
   address?: string;
+  dispatchDate?: string;
   courierName?: string;
   courierTrackingUrl?: string;
   importBatchId: mongoose.Types.ObjectId;
@@ -64,6 +65,7 @@ const OrderSchema = new Schema<IOrder>(
     weight: { type: String, trim: true, default: '' },
     city: { type: String, trim: true, default: '' },
     address: { type: String, trim: true, default: '' },
+    dispatchDate: { type: String },
     courierName: { type: String, trim: true, default: '' },
     courierTrackingUrl: { type: String, trim: true, default: '' },
     importBatchId: { type: Schema.Types.ObjectId, ref: 'ImportBatch', required: true, index: true },
