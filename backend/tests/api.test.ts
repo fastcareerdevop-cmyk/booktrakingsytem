@@ -45,7 +45,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
     const facultyId = randomUUID();
     const details = {
       name: 'Mobile search fixture',
-      mobile: '+91 (78789) 01234',
+      mobile: '0 (78789) 01234',
       email: 'center-search@example.com',
       remark: 'Test dispatch',
       itemType: 'PRODUCT',
@@ -63,8 +63,8 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         { ...details, _id: facultyId, recipientType: 'FACULTY' },
       ]);
       const auth = `Bearer ${adminToken}`;
-      const result = await request(app).get('/api/center-dispatches').set('Authorization', auth)
-        .query({ mobile: '7878901234', bookCode: 'search-1' });
+      const result = await request(app).post('/api/center-dispatches/search/mobile').set('Authorization', auth)
+        .send({ mobile: '+91 7878901234', bookCode: 'search-1' });
       expect(result.status).toBe(200);
       expect(result.body.data.total).toBe(1);
       expect(result.body.data.copies).toBe(1);

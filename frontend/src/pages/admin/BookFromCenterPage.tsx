@@ -171,14 +171,17 @@ export function BookFromCenterPage() {
     const controller = new AbortController();
     setHistoryError('');
     setHistoryLoading(true);
-    api.get('/center-dispatches', {
-      params: { page: historyPage, bookCode: historyBook.trim() || undefined, mobile: historyMobile || undefined },
-      signal: controller.signal,
-    }).then(({ data }) => setHistory(data.data))
+    const params = { page: historyPage, bookCode: historyBook.trim() || undefined };
+    const request = historyMobile
+      ? api.post('/center-dispatches/search/mobile', { ...params, mobile: historyMobile }, { signal: controller.signal })
+      : api.get('/center-dispatches', { params, signal: controller.signal });
+    request.then(({ data }) => {
+      if (!controller.signal.aborted) setHistory(data.data);
+    })
       .catch((error) => {
         if (!controller.signal.aborted) {
           setHistory(undefined);
-          setHistoryError(errorMessage(error, 'Could not load center dispatch history.'));
+          setHistoryError(errorMessage(error, historyMobile ? 'Could not search by mobile number.' : 'Could not load center dispatch history.'));
         }
       }).finally(() => {
         if (!controller.signal.aborted) setHistoryLoading(false);
@@ -196,6 +199,7 @@ export function BookFromCenterPage() {
     setMobileSearchError('');
     setHistoryPage(1);
     setHistoryMobile(mobile);
+    setHistoryReload((value) => value + 1);
   }
 
   const formValues = { recipient, name, email, mobile, remark, receiptNumber, itemType, code, productId, quantity };
@@ -228,28 +232,45 @@ export function BookFromCenterPage() {
         return;
       }
 
-      const contact = {
+      const fields = {
         recipient: entry.recipientType,
         name: entry.name,
         email: entry.email ?? '',
         mobile: entry.mobile ?? '',
+        remark: entry.remark,
+        receiptNumber: entry.receiptNumber ?? '',
+        itemType: entry.itemType,
+        code: entry.code,
+        productId: entry.productId ?? '',
+        quantity: String(entry.quantity),
       };
       if (action === 'Copy') {
-        const draft = createDraft.current ?? formValues;
         closeEdit();
-        loadForm({ ...draft, ...contact });
-        setStatus('Recipient details copied to the new dispatch form.');
+        loadForm(fields);
+        const summary = [
+          `Date: ${dispatchDate(entry.createdAt)}`,
+          `Recipient type: ${recipients[entry.recipientType]}`,
+          `Name: ${entry.name}`,
+          `Email: ${entry.email || '—'}`,
+          `Mobile number: ${entry.mobile || '—'}`,
+          `Receipt number: ${entry.receiptNumber || '—'}`,
+          `${entry.itemType === 'PRODUCT' ? 'Product bundle' : 'Single book'}: ${entry.code}`,
+          `Quantity: ${entry.quantity}`,
+          `Remark: ${entry.remark || '—'}`,
+          'Books removed:',
+          ...entry.books.map((book) =>
+            `- ${book.bookName} (${book.bookCode}) · ${book.quantity} removed · ${book.remainingStock} left`),
+        ].join('\n');
+        try {
+          await navigator.clipboard.writeText(summary);
+          setStatus('Dispatch details copied to the clipboard and the new dispatch form.');
+        } catch {
+          setStatus('Dispatch details copied to the new dispatch form.');
+          setFormError('Clipboard access failed. You can still view the original dispatch details.');
+        }
       } else {
         if (!editing) createDraft.current = formValues;
-        loadForm({
-          ...contact,
-          remark: entry.remark,
-          receiptNumber: entry.receiptNumber ?? '',
-          itemType: entry.itemType,
-          code: entry.code,
-          productId: entry.productId ?? '',
-          quantity: String(entry.quantity),
-        });
+        loadForm(fields);
         setEditing(entry);
       }
       formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -514,7 +535,7 @@ export function BookFromCenterPage() {
         </p>}
         {actionError && <p role="alert" className="mt-3 text-sm text-rose-700">{actionError}</p>}
         {historyLoading ? <p className="mt-4 text-sm text-slate-500">Loading history…</p> : history && (
-          history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{historyMobile ? 'No matching student dispatches.' : 'No matching dispatches.'}</p> : (
+          history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{historyMobile ? 'No matching student dispatches for ' + historyMobile + '.' : 'No matching dispatches.'}</p> : (
             <>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
