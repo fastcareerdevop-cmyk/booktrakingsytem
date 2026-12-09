@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { ENV } from '../config/env';
+import { dispatchEmailText, type DispatchEmailDetails } from './dispatchEmail.template';
 
 // ─── Resend HTTP REST API client (Port 443 — bypasses all Render SMTP port blocks) ───
 const resendClient = ENV.RESEND_API_KEY ? new Resend(ENV.RESEND_API_KEY) : null;
@@ -59,6 +60,7 @@ export async function sendOrderEmail(
   },
   items: Array<{ bookCode: string; bookName: string; requiredQuantity: number; dispatchedQuantity: number }>,
   preferredTransport: 'resend' | 'smtp' = 'resend',
+  dispatch?: DispatchEmailDetails,
 ) {
   if (!student.email) {
     return { sent: false, reason: 'NO_EMAIL' };
@@ -67,6 +69,18 @@ export async function sendOrderEmail(
   if (!ENV.EMAIL_ENABLED || (!resendClient && !smtpTransporter)) {
     console.warn('[EMAIL] Not sent: EMAIL_ENABLED is false or no transport (Resend/SMTP) configured.');
     return { sent: false, fallback: true, reason: 'NOT_CONFIGURED' };
+  }
+
+  if (dispatch) {
+    if (!smtpTransporter) return { sent: false, reason: 'SMTP_NOT_CONFIGURED' };
+    const info = await smtpTransporter.sendMail({
+      from: 'FAST Education <dispatch@fast.edu.in>',
+      to: student.email,
+      subject: `Your FAST Education books have been dispatched - ${student.trackingId}`,
+      text: dispatchEmailText(student.name, student.trackingId, dispatch),
+    });
+    if (!info.accepted.length) return { sent: false, reason: 'SMTP_REJECTED' };
+    return { sent: true, messageId: info.messageId, fallback: false };
   }
 
   const itemRows = items

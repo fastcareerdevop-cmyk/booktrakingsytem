@@ -407,6 +407,9 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         { header: 'Course', key: 'course' },
         { header: 'P_Books', key: 'bookCode' },
         { header: 'Book Name', key: 'bookName' },
+        { header: 'Dispatch Date', key: 'dispatchDate' },
+        { header: 'Couriered Through', key: 'courierName' },
+        { header: 'Track Your Package at', key: 'courierTrackingUrl' },
       ];
       worksheet.addRow({
         studentName: 'Single Book Student',
@@ -418,6 +421,9 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         course: 'Single Book Course',
         bookCode: 'SINGLE-BOOK-001',
         bookName: 'Single Test Book',
+        dispatchDate: new Date('2026-12-08T00:00:00Z'),
+        courierName: 'DTDC',
+        courierTrackingUrl: { text: 'Track package', hyperlink: 'https://www.dtdc.in/track/test' },
       });
 
       const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
@@ -464,6 +470,12 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         expect.objectContaining({ email: 'singlebook@example.com' }),
         expect.any(Array),
         'smtp',
+        {
+          dispatchDate: '08-12-26',
+          courierName: 'DTDC',
+          courierTrackingUrl: 'https://www.dtdc.in/track/test',
+          consignment: 'Single Book Course',
+        },
       );
       expect(confirmed.body.data.emailNotifications).toEqual({
         total: 1,

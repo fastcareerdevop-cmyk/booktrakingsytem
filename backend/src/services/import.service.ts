@@ -16,6 +16,7 @@ export interface ParsedRowData {
   weight?: string;
   city?: string;
   address?: string;
+  dispatchDate?: string;
   courierName?: string;
   courierTrackingUrl?: string;
   productCode: string;
@@ -24,6 +25,23 @@ export interface ParsedRowData {
   bookName: string;
   quantity: number;
   errors: string[];
+}
+
+function parseDispatchDate(value: unknown, date1904 = false): string | undefined {
+  if (value instanceof Date && Number.isFinite(value.getTime())) return value.toISOString().slice(0, 10);
+  if (typeof value === 'number' && value > 0 && value < 2_958_466) {
+    const offset = date1904 ? 24_107 : 25_569;
+    return new Date((Math.floor(value) - offset) * 86_400_000).toISOString().slice(0, 10);
+  }
+  if (typeof value !== 'string') return undefined;
+  const input = value.trim();
+  const local = /^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})$/.exec(input);
+  const iso = local
+    ? `${local[3].length === 2 ? '20' + local[3] : local[3]}-${local[2].padStart(2, '0')}-${local[1].padStart(2, '0')}`
+    : input;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : undefined;
 }
 
 export interface ImportPreviewResult {
@@ -211,10 +229,14 @@ export async function parseAndPreviewExcel(
     else if (val.includes('email') || val.includes('mail')) {
       columnMap['email'] = colNumber;
     }
+    else if (/^(?:dispatch(?:ed)?|shipment|shipping)[ _-]*date$/.test(val) || /^date[ _-]*of[ _-]*dispatch$/.test(val)) {
+      columnMap['dispatchDate'] = colNumber;
+    }
     // Courier tracking URL / link (e.g. "Track Your Package at", "Courier Parcel Link", "Tracking Link", etc.)
     else if (
-      (val.includes('courier') || val.includes('tracking') || val.includes('track') || val.includes('package') || val.includes('shipment') || val.includes('parcel')) &&
-      (val.includes('url') || val.includes('link') || val.includes('website') || val.includes('web site') || val.includes('at') || val.includes('portal') || val.includes('your'))
+      val === 'track your package at' ||
+      ((val.includes('courier') || val.includes('tracking') || val.includes('track') || val.includes('package') || val.includes('shipment') || val.includes('parcel')) &&
+      (val.includes('url') || val.includes('link') || val.includes('website') || val.includes('web site') || val.includes('at') || val.includes('portal') || val.includes('your')))
     ) {
       columnMap['courierTrackingUrl'] = colNumber;
     }
@@ -435,9 +457,13 @@ export async function parseAndPreviewExcel(
     const parsedQuantity = Number(rawQuantity);
     const quantity = Number.isFinite(parsedQuantity) ? parsedQuantity : NaN;
     const rawCourier = columnMap['courier'] ? String(row.getCell(columnMap['courier']).value || '').trim() : '';
-    const rawCourierUrl = columnMap['courierTrackingUrl']
-      ? String(row.getCell(columnMap['courierTrackingUrl']).value || '').trim()
-      : '';
+    const dateCell = columnMap['dispatchDate'] ? row.getCell(columnMap['dispatchDate']) : undefined;
+    const rawDate = dateCell?.result ?? dateCell?.value;
+    const dispatchDate = parseDispatchDate(rawDate, workbook.properties.date1904);
+    if (rawDate != null && rawDate !== '' && !dispatchDate) rowErrors.push('Enter a valid Dispatch Date (DD-MM-YY or an Excel date).');
+
+    const courierUrlCell = columnMap['courierTrackingUrl'] ? row.getCell(columnMap['courierTrackingUrl']) : undefined;
+    const rawCourierUrl = (courierUrlCell?.hyperlink || courierUrlCell?.text || '').trim();
     const courierValueIsUrl = /^(https?:\/\/|www\.)/i.test(rawCourier) || /\.[a-z]{2,}(\/|$)/i.test(rawCourier);
     let courierName = courierValueIsUrl ? '' : rawCourier;
     let courierTrackingUrl = rawCourierUrl || (courierValueIsUrl ? rawCourier : '');
@@ -496,8 +522,10 @@ export async function parseAndPreviewExcel(
 
     // Auto-resolve Courier Name & Tracking Link (DTDC, Trackon, India Post, Delhivery)
     const courierResolved = resolveCourierTracking(courierName, courierTrackingUrl, trackingId);
-    courierName = courierResolved.courierName;
-    courierTrackingUrl = courierResolved.courierTrackingUrl;
+    courierName = courierName || courierResolved.courierName;
+    courierTrackingUrl = /^https?:\/\//i.test(courierTrackingUrl)
+      ? courierTrackingUrl
+      : /^www\./i.test(courierTrackingUrl) ? `https://${courierTrackingUrl}` : courierResolved.courierTrackingUrl;
 
     // Extract Course / Product info
     const rawCourse = columnMap['productName'] ? String(row.getCell(columnMap['productName']).value || '').trim() : '';
@@ -559,6 +587,7 @@ export async function parseAndPreviewExcel(
           weight,
           city: rawCity,
           address: rawAddress,
+          dispatchDate,
           courierName,
           courierTrackingUrl,
           productCode: cleanProductCode,
@@ -696,6 +725,7 @@ export async function confirmImport(
     weight: string;
     city: string;
     address: string;
+    dispatchDate?: string;
     courierName: string;
     courierTrackingUrl: string;
     items: {
@@ -718,6 +748,7 @@ export async function confirmImport(
         weight: row.weight || '',
         city: row.city || '',
         address: row.address || '',
+        dispatchDate: parseDispatchDate(row.dispatchDate),
         courierName: row.courierName || '',
         courierTrackingUrl: row.courierTrackingUrl || '',
         items: [],
@@ -727,6 +758,7 @@ export async function confirmImport(
       if (!existingGroup.weight && row.weight) existingGroup.weight = row.weight;
       if (!existingGroup.city && row.city) existingGroup.city = row.city;
       if (!existingGroup.address && row.address) existingGroup.address = row.address;
+      if (!existingGroup.dispatchDate) existingGroup.dispatchDate = parseDispatchDate(row.dispatchDate);
       if (!existingGroup.courierName && row.courierName) existingGroup.courierName = row.courierName;
       if (!existingGroup.courierTrackingUrl && row.courierTrackingUrl) {
         existingGroup.courierTrackingUrl = row.courierTrackingUrl;
@@ -795,6 +827,7 @@ export async function confirmImport(
       weight: orderData.weight || '',
       city: orderData.city || '',
       address: orderData.address || '',
+      dispatchDate: orderData.dispatchDate,
       courierName: orderData.courierName,
       courierTrackingUrl: orderData.courierTrackingUrl,
       importBatchId: batch._id,
@@ -836,6 +869,13 @@ export async function confirmImport(
       dispatchedQuantity: item.dispatchedQuantity,
     }));
 
+    const dispatchDate = order.dispatchDate
+      ? order.dispatchDate.split('-').reverse().map((part, index) => index === 2 ? part.slice(-2) : part).join('-')
+      : new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit',
+      }).format(batch.uploadedAt).replace(/\//g, '-');
+    const consignment = [...new Set(items.map((item) => item.productName || item.bookName).filter(Boolean))].join(', ');
+
     const [emailOutcome, whatsappOutcome] = await Promise.all([
       (async () => {
         try {
@@ -848,6 +888,12 @@ export async function confirmImport(
             },
             items,
             'smtp',
+            {
+              dispatchDate,
+              courierName: order.courierName || '—',
+              courierTrackingUrl: order.courierTrackingUrl || '—',
+              consignment: consignment || 'your order',
+            },
           );
           if (!delivery.sent) {
             const reason = 'reason' in delivery ? delivery.reason : 'UNKNOWN';
