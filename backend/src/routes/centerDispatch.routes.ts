@@ -8,13 +8,25 @@ import { successResponse } from '../utils/response';
 const router = Router();
 router.use(authenticate, requirePagePermission('book_from_center'));
 
+const historyQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
+  bookCode: z.string().trim().max(128).optional(),
+});
+const mobileQuery = z.string().max(30).pipe(centerDispatchMobile);
+
+router.post('/search/mobile', async (req, res, next) => {
+  try {
+    const { page, bookCode, mobile } = historyQuery.extend({ mobile: mobileQuery }).parse(req.body);
+    res.set('Cache-Control', 'no-store');
+    successResponse(res, 'Center dispatch history', await listCenterDispatches(page, bookCode, mobile));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/', async (req, res, next) => {
   try {
-    const { page, bookCode, mobile } = z.object({
-      page: z.coerce.number().int().min(1).max(1000000).default(1),
-      bookCode: z.string().trim().max(128).optional(),
-      mobile: z.string().max(30).pipe(centerDispatchMobile).optional(),
-    }).parse(req.query);
+    const { page, bookCode, mobile } = historyQuery.extend({ mobile: mobileQuery.optional() }).parse(req.query);
     if (mobile) res.set('Cache-Control', 'no-store');
     successResponse(res, 'Center dispatch history', await listCenterDispatches(page, bookCode, mobile));
   } catch (error) {

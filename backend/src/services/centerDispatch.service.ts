@@ -180,10 +180,12 @@ export async function listCenterDispatches(page: number, bookCode?: string, mobi
   const limit = 25;
   const bookFilter = bookCode ? { 'books.bookCode': normalizeCode(bookCode) } : {};
   const digits = mobile?.replace(/\D/g, '');
-  const localNumber = digits && /^91\d{10}$/.test(digits) ? digits.slice(2) : digits;
+  // Accept legacy local numbers with a trunk zero as well as Indian international prefixes.
+  const localNumber = digits?.replace(/^(?:0|(?:00)?91)(?=\d{10}$)/, '');
   const separators = '[ ()\\s-]*';
+  const indianPrefix = `(?:(?:0${separators}0${separators})?9${separators}1${separators}|0${separators})?`;
   const mobilePattern = localNumber && new RegExp(
-    `^\\+?${separators}${localNumber.length === 10 ? `(?:9${separators}1${separators})?` : ''}${localNumber.split('').join(separators)}${separators}$`,
+    `^\\+?${separators}${localNumber.length === 10 ? indianPrefix : ''}${localNumber.split('').join(separators)}${separators}$`,
   );
   const filter = {
     ...bookFilter,
