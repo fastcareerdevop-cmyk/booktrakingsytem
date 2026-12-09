@@ -149,6 +149,9 @@ export function BookFromCenterPage() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyBook, setHistoryBook] = useState('');
+  const [mobileSearchInput, setMobileSearchInput] = useState('');
+  const [historyMobile, setHistoryMobile] = useState('');
+  const [mobileSearchError, setMobileSearchError] = useState('');
   const [historyReload, setHistoryReload] = useState(0);
   const pending = useRef<{ payload: string; id: string }>();
   const inProgress = useRef(false);
@@ -169,7 +172,7 @@ export function BookFromCenterPage() {
     setHistoryError('');
     setHistoryLoading(true);
     api.get('/center-dispatches', {
-      params: { page: historyPage, bookCode: historyBook.trim() || undefined },
+      params: { page: historyPage, bookCode: historyBook.trim() || undefined, mobile: historyMobile || undefined },
       signal: controller.signal,
     }).then(({ data }) => setHistory(data.data))
       .catch((error) => {
@@ -181,7 +184,19 @@ export function BookFromCenterPage() {
         if (!controller.signal.aborted) setHistoryLoading(false);
       });
     return () => controller.abort();
-  }, [historyPage, historyBook, historyReload]);
+  }, [historyPage, historyBook, historyMobile, historyReload]);
+
+  function searchByMobile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const mobile = mobileSearchInput.trim();
+    if (!/^\+?[\d\s()-]+$/.test(mobile) || !/^\d{7,15}$/.test(mobile.replace(/\D/g, ''))) {
+      setMobileSearchError('Enter a valid student mobile number.');
+      return;
+    }
+    setMobileSearchError('');
+    setHistoryPage(1);
+    setHistoryMobile(mobile);
+  }
 
   const formValues = { recipient, name, email, mobile, remark, receiptNumber, itemType, code, productId, quantity };
   const createDraft = useRef<typeof formValues>();
@@ -464,6 +479,27 @@ export function BookFromCenterPage() {
             <h2 className="text-lg font-semibold text-slate-900">Center dispatch history</h2>
             {history && !historyLoading && <p className="text-sm text-slate-600">{history.copies} copies removed from stock</p>}
           </div>
+          <form onSubmit={searchByMobile}>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-sm font-medium">
+                Student mobile number
+                <input type="tel" autoComplete="off" className={inputClass} maxLength={30}
+                  value={mobileSearchInput} aria-invalid={Boolean(mobileSearchError) || undefined}
+                  aria-describedby={mobileSearchError ? 'center-mobile-search-error' : undefined}
+                  onChange={(event) => { setMobileSearchInput(event.target.value); setMobileSearchError(''); }} />
+              </label>
+              <button type="submit" className={secondaryButton}>Search</button>
+              {(mobileSearchInput || historyMobile) && (
+                <button type="button" className={secondaryButton} onClick={() => {
+                  setMobileSearchInput('');
+                  setMobileSearchError('');
+                  setHistoryMobile('');
+                  setHistoryPage(1);
+                }}>Clear</button>
+              )}
+            </div>
+            {mobileSearchError && <p id="center-mobile-search-error" role="alert" className="mt-1 text-sm text-rose-700">{mobileSearchError}</p>}
+          </form>
           <label className="text-sm font-medium">
             Filter by book code
             <input className={inputClass} list="center-history-books" value={historyBook} maxLength={128}
@@ -478,7 +514,7 @@ export function BookFromCenterPage() {
         </p>}
         {actionError && <p role="alert" className="mt-3 text-sm text-rose-700">{actionError}</p>}
         {historyLoading ? <p className="mt-4 text-sm text-slate-500">Loading history…</p> : history && (
-          history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">No matching dispatches.</p> : (
+          history.rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{historyMobile ? 'No matching student dispatches.' : 'No matching dispatches.'}</p> : (
             <>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">

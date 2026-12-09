@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { CenterDispatch } from '../src/models/CenterDispatch';
 import app from '../src/app';
 import { connectDatabase, disconnectDatabase } from '../src/config/db';
 import { Order, DispatchLog, VerificationAttempt, ImportBatch, BookStock, ProductCatalog, AuditLog } from '../src/models';
@@ -36,6 +38,45 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
 
   afterAll(async () => {
     await disconnectDatabase();
+  });
+
+  it('finds student dispatches by mobile across stored formats and combines the book filter', async () => {
+    const studentId = randomUUID();
+    const facultyId = randomUUID();
+    const details = {
+      name: 'Mobile search fixture',
+      mobile: '+91 (78789) 01234',
+      email: 'center-search@example.com',
+      remark: 'Test dispatch',
+      itemType: 'PRODUCT',
+      code: 'TEST-BUNDLE',
+      quantity: 1,
+      dispatchedBy: new mongoose.Types.ObjectId(),
+      books: [
+        { bookCode: 'SEARCH-1', bookName: 'First book', quantity: 1, remainingStock: 4 },
+        { bookCode: 'SEARCH-2', bookName: 'Second book', quantity: 1, remainingStock: 4 },
+      ],
+    };
+    try {
+      await CenterDispatch.create([
+        { ...details, _id: studentId, recipientType: 'STUDENT' },
+        { ...details, _id: facultyId, recipientType: 'FACULTY' },
+      ]);
+      const auth = `Bearer ${adminToken}`;
+      const result = await request(app).get('/api/center-dispatches').set('Authorization', auth)
+        .query({ mobile: '7878901234', bookCode: 'search-1' });
+      expect(result.status).toBe(200);
+      expect(result.body.data.total).toBe(1);
+      expect(result.body.data.copies).toBe(1);
+      expect(result.body.data.rows[0]).toMatchObject({ _id: studentId, name: details.name });
+      expect(result.body.data.rows[0]).not.toHaveProperty('mobile');
+
+      const view = await request(app).get(`/api/center-dispatches/${studentId}`).set('Authorization', auth);
+      expect(view.status).toBe(200);
+      expect(view.body.data).toMatchObject({ mobile: details.mobile, email: details.email });
+    } finally {
+      await CenterDispatch.deleteMany({ _id: { $in: [studentId, facultyId] } });
+    }
   });
 
   describe('1. Authentication & Role Permissions', () => {

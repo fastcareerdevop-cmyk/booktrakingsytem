@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, AuthenticatedRequest } from '../middleware/auth';
 import { requirePagePermission } from '../middleware/rbac';
-import { centerDispatchInput, centerDispatchUpdateInput, dispatchFromCenter, getCenterDispatch, listCenterDispatches, updateCenterDispatch } from '../services/centerDispatch.service';
+import { centerDispatchInput, centerDispatchMobile, centerDispatchUpdateInput, dispatchFromCenter, getCenterDispatch, listCenterDispatches, updateCenterDispatch } from '../services/centerDispatch.service';
 import { successResponse } from '../utils/response';
 
 const router = Router();
@@ -10,11 +10,13 @@ router.use(authenticate, requirePagePermission('book_from_center'));
 
 router.get('/', async (req, res, next) => {
   try {
-    const { page, bookCode } = z.object({
+    const { page, bookCode, mobile } = z.object({
       page: z.coerce.number().int().min(1).max(1000000).default(1),
       bookCode: z.string().trim().max(128).optional(),
+      mobile: z.string().max(30).pipe(centerDispatchMobile).optional(),
     }).parse(req.query);
-    successResponse(res, 'Center dispatch history', await listCenterDispatches(page, bookCode));
+    if (mobile) res.set('Cache-Control', 'no-store');
+    successResponse(res, 'Center dispatch history', await listCenterDispatches(page, bookCode, mobile));
   } catch (error) {
     next(error);
   }
