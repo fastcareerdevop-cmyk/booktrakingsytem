@@ -846,7 +846,8 @@ export async function confirmImport(
               trackingId: order.trackingId,
               orderCode: order.orderCode,
             },
-            items
+            items,
+            'smtp',
           );
           if (!delivery.sent) {
             const reason = 'reason' in delivery ? delivery.reason : 'UNKNOWN';

@@ -462,7 +462,8 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       });
       expect(emailSpy).toHaveBeenCalledWith(
         expect.objectContaining({ email: 'singlebook@example.com' }),
-        expect.any(Array)
+        expect.any(Array),
+        'smtp',
       );
       expect(confirmed.body.data.emailNotifications).toEqual({
         total: 1,
