@@ -6,14 +6,16 @@ import { CenterDispatch } from '../models/CenterDispatch';
 import { ProductCatalog } from '../models/ProductCatalog';
 import { normalizeCode } from './stock.service';
 
+export const centerDispatchMobile = z.string().trim().regex(/^\+?[\d\s()-]+$/).refine(
+  (value) => /^\d{7,15}$/.test(value.replace(/\D/g, '')),
+  'Enter a valid mobile number',
+);
+
 const dispatchDetails = z.object({
   recipientType: z.enum(['STUDENT', 'FACULTY', 'OTHER']),
   name: z.string().trim().min(1).max(160),
   email: z.string().trim().email().max(254).or(z.literal('')).default(''),
-  mobile: z.string().trim().regex(/^\+?[\d\s()-]+$/).refine(
-    (value) => value.replace(/\D/g, '').length >= 7 && value.replace(/\D/g, '').length <= 15,
-    'Enter a valid mobile number',
-  ).or(z.literal('')).default(''),
+  mobile: centerDispatchMobile.or(z.literal('')).default(''),
   remark: z.string().trim().min(1).max(1000),
   itemType: z.enum(['PRODUCT', 'BOOK']),
   code: z.string().trim().min(1).max(128).transform(normalizeCode),
@@ -174,9 +176,19 @@ export async function updateCenterDispatch(userId: string, id: string, input: z.
   });
 }
 
-export async function listCenterDispatches(page: number, bookCode?: string) {
+export async function listCenterDispatches(page: number, bookCode?: string, mobile?: string) {
   const limit = 25;
-  const filter = bookCode ? { 'books.bookCode': normalizeCode(bookCode) } : {};
+  const bookFilter = bookCode ? { 'books.bookCode': normalizeCode(bookCode) } : {};
+  const digits = mobile?.replace(/\D/g, '');
+  const localNumber = digits && /^91\d{10}$/.test(digits) ? digits.slice(2) : digits;
+  const separators = '[ ()\\s-]*';
+  const mobilePattern = localNumber && new RegExp(
+    `^\\+?${separators}${localNumber.length === 10 ? `(?:9${separators}1${separators})?` : ''}${localNumber.split('').join(separators)}${separators}$`,
+  );
+  const filter = {
+    ...bookFilter,
+    ...(mobilePattern ? { recipientType: 'STUDENT', mobile: mobilePattern } : {}),
+  };
   const [rows, total, totals] = await Promise.all([
     CenterDispatch.find(filter).select('-email -mobile -createFingerprint').sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit).limit(limit).lean(),
@@ -184,7 +196,7 @@ export async function listCenterDispatches(page: number, bookCode?: string) {
     CenterDispatch.aggregate<{ copies: number }>([
       { $match: filter },
       { $unwind: '$books' },
-      { $match: filter },
+      { $match: bookFilter },
       { $group: { _id: null, copies: { $sum: '$books.quantity' } } },
     ]),
   ]);
