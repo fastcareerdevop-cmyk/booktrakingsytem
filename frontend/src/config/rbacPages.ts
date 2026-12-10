@@ -59,7 +59,7 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     id: 'barcode_sheet',
     name: 'Student Barcode Sheet',
     category: 'Barcodes & Tracking',
-    description: 'View and print standardized barcode label sheets for parcels',
+    description: 'View, scan, and print student barcode sheets',
     employeePath: '/employee/barcode-sheet',
     adminPath: '/admin/barcode-sheet',
     defaultForEmployee: true,
@@ -169,14 +169,6 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     adminPath: '/admin/damage',
   },
   {
-    id: 'barcode_sheet_2',
-    name: 'Student Barcode Sheet 2',
-    category: 'Barcodes & Tracking',
-    description: 'View, filter, and print student barcodes',
-    employeePath: '/employee/barcode-sheet-2',
-    adminPath: '/admin/barcode-sheet-2',
-  },
-  {
     id: 'import_history',
     name: 'Import History',
     category: 'History & Records',
@@ -197,3 +189,7 @@ export const RBAC_CATEGORIES = [
 export const DEFAULT_EMPLOYEE_PERMISSIONS = DISPATCH_SYSTEM_PAGES
   .filter((p) => p.defaultForEmployee)
   .map((p) => p.id);
+
+export function hasStudentBarcodeSheetPermission(permissions: readonly string[] = []) {
+  return permissions.includes('barcode_sheet') || permissions.includes('barcode_sheet_2');
+}

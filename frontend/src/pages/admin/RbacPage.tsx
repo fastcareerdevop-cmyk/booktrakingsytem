@@ -135,7 +135,8 @@ export const RbacPage: React.FC = () => {
   // Open Manage Access Modal
   const handleOpenManageAccess = (employee: RbacEmployee) => {
     setSelectedEmployee(employee);
-    setModalPermissions(employee.permissions.filter((id) => DISPATCH_SYSTEM_PAGES.some((page) => page.id === id) || id === 'outgoing_orders_2'));
+    const permissions = employee.permissions.map((id) => id === 'barcode_sheet_2' ? 'barcode_sheet' : id);
+    setModalPermissions([...new Set(permissions)].filter((id) => DISPATCH_SYSTEM_PAGES.some((page) => page.id === id) || id === 'outgoing_orders_2'));
     setModalStatus(employee.accessStatus);
     setModalRemarks('');
     setIsManageModalOpen(true);

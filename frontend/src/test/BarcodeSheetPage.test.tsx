@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ImportHistoryPage } from '../pages/admin/ImportHistoryPage';
-import { BarcodeSheetPage2 } from '../pages/BarcodeSheetPage2';
+import { BarcodeSheetPage } from '../pages/BarcodeSheetPage';
 import api from '../services/api';
 
 vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
@@ -37,7 +37,7 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
     })) },
   });
 
-  render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+  render(<MemoryRouter><BarcodeSheetPage /></MemoryRouter>);
   expect(await screen.findByRole("heading", { name: 'Student 1' })).toBeInTheDocument();
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -110,7 +110,7 @@ it('opens the selected upload and uses the same card and table print layouts', a
     <MemoryRouter initialEntries={['/admin/import-history']}>
       <Routes>
         <Route path="/admin/import-history" element={<ImportHistoryPage />} />
-        <Route path="/admin/barcode-sheet-2" element={<BarcodeSheetPage2 />} />
+        <Route path="/admin/barcode-sheet" element={<BarcodeSheetPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -148,7 +148,7 @@ it('resends email for a completed card and disables resend when the student has 
     ] },
   });
   vi.mocked(api.post).mockResolvedValue({ data: { data: { emailDelivery: { sent: true } } } });
-  render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+  render(<MemoryRouter><BarcodeSheetPage /></MemoryRouter>);
   const resend = await screen.findByRole('button', { name: 'Resend email to Email Student' });
   expect(screen.getByRole('button', { name: 'Resend email to No Email Student' })).toBeDisabled();
   fireEvent.click(resend);
@@ -167,7 +167,7 @@ it('selects all filtered cards and deletes only confirmed selected IDs', async (
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
 
   try {
-    render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+    render(<MemoryRouter><BarcodeSheetPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Completed (1)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select All (1)' }));
     for (const checkbox of screen.getAllByRole('checkbox', { name: 'Select order for Completed Student' })) {
@@ -200,7 +200,7 @@ it('deletes selections larger than the endpoint request limit in multiple reques
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
   try {
-    const { container } = render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+    const { container } = render(<MemoryRouter><BarcodeSheetPage /></MemoryRouter>);
     const filterButtons = () => Array.from(container.querySelectorAll('form button'));
     const button = (label: string) => filterButtons().find((item) => item.textContent?.trim() === label)!;
     await waitFor(() => expect(button('Select All (501)')).toBeEnabled());
