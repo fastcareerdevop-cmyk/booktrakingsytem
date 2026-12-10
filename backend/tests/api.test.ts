@@ -101,6 +101,8 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       for (const filters of [
         { name: '(student)' }, { mobile: '7878902021' },
         { email: 'DISPATCH-INQUIRY@EXAMPLE.TEST' },
+        { trackingId: '  inquiry-track  ' },
+        { trackingId: 'INQUIRY-TRACK', fromDate: '2026-12-10', toDate: '2026-12-10' },
         { name: 'inquiry example', mobile: '07878902021' },
       ]) {
         const result = await request(app).post(url).set('Authorization', adminAuth).send(filters);
