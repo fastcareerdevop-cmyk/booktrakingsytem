@@ -170,7 +170,9 @@ it('selects all filtered cards and deletes only confirmed selected IDs', async (
     render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Completed (1)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select All (1)' }));
-    expect(screen.getByRole('checkbox', { name: 'Select order for Completed Student' })).toBeChecked();
+    for (const checkbox of screen.getAllByRole('checkbox', { name: 'Select order for Completed Student' })) {
+      expect(checkbox).toBeChecked();
+    }
     expect(screen.getByRole('button', { name: 'Deselect All' })).toBeInTheDocument();
     const deleteSelected = screen.getByRole('button', { name: 'Delete Selected (1)' });
     fireEvent.click(deleteSelected);
