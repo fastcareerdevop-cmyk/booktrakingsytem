@@ -198,10 +198,13 @@ it('deletes selections larger than the endpoint request limit in multiple reques
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
   try {
-    render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Select All (501)' }));
+    const { container } = render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+    const filterButtons = () => Array.from(container.querySelectorAll('form button'));
+    const button = (label: string) => filterButtons().find((item) => item.textContent?.trim() === label)!;
+    await waitFor(() => expect(button('Select All (501)')).toBeEnabled());
+    fireEvent.click(button('Select All (501)'));
     vi.mocked(api.get).mockResolvedValue({ data: { data: [] } });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Selected (501)' }));
+    fireEvent.click(button('Delete Selected (501)'));
     await waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2));
     expect(api.delete).toHaveBeenNthCalledWith(1, '/orders/bulk-delete', {
       data: { orderIds: orders.slice(0, 500).map((order) => order.id) },
