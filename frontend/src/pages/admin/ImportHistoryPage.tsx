@@ -97,7 +97,7 @@ export const ImportHistoryPage: React.FC = () => {
                         <div className="flex justify-end gap-2 whitespace-nowrap">
                           {batch.status === 'COMPLETED' && (
                             <Link
-                              to={`${basePath}/barcode-sheet-2?batchId=${encodeURIComponent(batch.id)}`}
+                              to={`${basePath}/barcode-sheet?batchId=${encodeURIComponent(batch.id)}`}
                               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
                             >
                               <Download className="h-3.5 w-3.5" aria-hidden="true" />

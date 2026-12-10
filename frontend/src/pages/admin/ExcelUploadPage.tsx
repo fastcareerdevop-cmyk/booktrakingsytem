@@ -1,3 +1,4 @@
+import { hasStudentBarcodeSheetPermission } from '../../config/rbacPages';
 import { useAuth } from '../../context/AuthContext';
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -658,7 +659,7 @@ export const ExcelUploadPage: React.FC = () => {
                 <Button variant="outline" size="sm" onClick={resetWizard}>
                   Upload Another File
                 </Button>
-                {(isAdmin || user?.permissions?.includes('barcode_sheet')) && <button
+                {(isAdmin || hasStudentBarcodeSheetPermission(user?.permissions)) && <button
                   onClick={() => navigate(`${basePath}/barcode-sheet`)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
                 >

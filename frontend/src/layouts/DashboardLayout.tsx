@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { hasStudentBarcodeSheetPermission } from '../config/rbacPages';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard,
@@ -53,7 +54,6 @@ export const DashboardLayout: React.FC = () => {
     { label: 'Available Stock', path: '/admin/available-stock', icon: <Boxes className="w-5 h-5" /> },
     { label: 'Pending Book Stock', path: '/admin/pending-stock', icon: <Clock className="w-5 h-5" /> },
     { label: 'Student Barcode Sheet', path: '/admin/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
-    { label: 'Student Barcode Sheet 2', path: '/admin/barcode-sheet-2', icon: <ScanLine className="w-5 h-5" /> },
     { label: 'Barcode Directory (बारकोड सूची)', path: '/admin/barcode-catalog', icon: <Barcode className="w-5 h-5" /> },
     { label: 'Dispatch History', path: '/admin/dispatch-history', icon: <FileCheck2 className="w-5 h-5" /> },
     { label: 'Book Summary', path: '/admin/book-summary', icon: <BookOpen className="w-5 h-5" /> },
@@ -69,7 +69,7 @@ export const DashboardLayout: React.FC = () => {
     { id: 'dashboard', label: 'Dashboard', path: '/employee/dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
     { id: 'dispatch_entry', label: 'Outgoing Sheet', path: '/employee/outgoing-orders', icon: <Truck className="w-5 h-5" /> },
     { id: 'preparation', label: 'Preparation (तैयारी)', path: '/employee/preparation', icon: <PackageCheck className="w-5 h-5" /> },
-    { id: 'barcode_sheet', label: 'Student Barcode Sheet', path: '/employee/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
+    { id: 'barcode_sheet_2', label: 'Student Barcode Sheet', path: '/employee/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
     { id: 'barcode_catalog', label: 'Barcode Directory (बारकोड सूची)', path: '/employee/barcode-catalog', icon: <Barcode className="w-5 h-5" /> },
     { id: 'stock_inward', label: 'Stock Inward', path: '/employee/invert', icon: <PackagePlus className="w-5 h-5" /> },
     { id: 'available_stock', label: 'Available Stock', path: '/employee/available-stock', icon: <Boxes className="w-5 h-5" /> },
@@ -78,7 +78,6 @@ export const DashboardLayout: React.FC = () => {
     { id: 'dispatch_inquiry', label: 'Dispatch Inquiry', path: '/employee/dispatch-inquiry', icon: <Search className="w-5 h-5" /> },
     { id: 'book_from_center', label: 'Book from Center', path: '/employee/book-from-center', icon: <BookOpen className="w-5 h-5" /> },
     { id: 'damage', label: 'Damage', path: '/employee/damage', icon: <PackageX className="w-5 h-5" /> },
-    { id: 'barcode_sheet_2', label: 'Student Barcode Sheet 2', path: '/employee/barcode-sheet-2', icon: <ScanLine className="w-5 h-5" /> },
     { id: 'import_history', label: 'Import History', path: '/employee/import-history', icon: <History className="w-5 h-5" /> },
     { id: 'dispatch_history', label: 'Dispatch History', path: '/employee/dispatch-history', icon: <FileCheck2 className="w-5 h-5" /> },
     { id: 'all_orders', label: 'All Orders Management', path: '/employee/orders', icon: <Boxes className="w-5 h-5" /> },
@@ -100,6 +99,7 @@ export const DashboardLayout: React.FC = () => {
         if (item.id === 'dispatch_entry') {
           return userPerms.includes('dispatch_entry') || userPerms.includes('outgoing_orders_2');
         }
+        if (item.id === 'barcode_sheet_2') return hasStudentBarcodeSheetPermission(userPerms);
         return userPerms.includes(item.id);
       });
 
@@ -237,7 +237,9 @@ export const DashboardLayout: React.FC = () => {
         <div className="hidden md:flex h-16 bg-white border-b border-slate-200 px-8 items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <span className="font-semibold text-slate-800 capitalize">
-              {location.pathname.split('/')[2]?.replace('-', ' ') || 'Dashboard'}
+              {location.pathname.split('/')[2] === 'barcode-sheet'
+                ? 'Student Barcode Sheet'
+                : location.pathname.split('/')[2]?.replace('-', ' ') || 'Dashboard'}
             </span>
           </div>
 

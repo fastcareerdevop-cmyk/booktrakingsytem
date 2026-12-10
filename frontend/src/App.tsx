@@ -1,7 +1,8 @@
+import { hasStudentBarcodeSheetPermission } from './config/rbacPages';
 import { DispatchInquiryPage } from './pages/common/DispatchInquiryPage';
 import { BookFromCenterPage } from './pages/admin/BookFromCenterPage';
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
@@ -22,7 +23,6 @@ import { RbacPage } from './pages/admin/RbacPage';
 import { PasswordUpdatePage } from './pages/admin/PasswordUpdatePage';
 import { SecurityPage } from './pages/admin/SecurityPage';
 import { BarcodeSheetPage } from './pages/BarcodeSheetPage';
-import { BarcodeSheetPage2 } from './pages/BarcodeSheetPage2';
 import { BarcodeCatalogPage } from './pages/BarcodeCatalogPage';
 import { DamagePage } from './pages/stock/DamagePage';
 import { InvertStockPage } from './pages/stock/InvertStockPage';
@@ -107,7 +107,10 @@ const EmployeePageGuard: React.FC<{
   const permissions = user?.permissions || [];
   const hasPermission =
     permissions.includes(pageId) ||
-    (pageId === 'barcode_sheet_2' && /^[a-f0-9]{24}$/i.test(params.get('batchId') || '') && permissions.includes('import_history')) ||
+    (pageId === 'barcode_sheet_2' && (
+      hasStudentBarcodeSheetPermission(permissions) ||
+      (/^[a-f0-9]{24}$/i.test(params.get('batchId') || '') && permissions.includes('import_history'))
+    )) ||
     (pageId === 'dispatch_entry' && permissions.includes('outgoing_orders_2'));
   if (!hasPermission) {
     return <AccessDeniedPage pageName={pageName} />;
@@ -115,6 +118,11 @@ const EmployeePageGuard: React.FC<{
 
   return <>{children}</>;
 };
+
+function LegacyBarcodeSheetRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: '../barcode-sheet', search, hash }} replace />;
+}
 
 const RootRedirect: React.FC = () => {
   const { user, isLoading } = useAuth();
@@ -169,7 +177,7 @@ export const App: React.FC = () => {
               <Route path="failed-attempts" element={<FailedAttemptsPage />} />
               <Route path="book-summary" element={<BookSummaryPage />} />
               <Route path="barcode-sheet" element={<BarcodeSheetPage />} />
-              <Route path="barcode-sheet-2" element={<BarcodeSheetPage2 />} />
+              <Route path="barcode-sheet-2" element={<LegacyBarcodeSheetRedirect />} />
               <Route path="barcode-catalog" element={<BarcodeCatalogPage />} />
               <Route path="employees" element={<EmployeesPage />} />
               <Route path="reports" element={<ReportsPage />} />
@@ -243,7 +251,7 @@ export const App: React.FC = () => {
               <Route
                 path="barcode-sheet"
                 element={
-                  <EmployeePageGuard pageId="barcode_sheet" pageName="Student Barcode Sheet">
+                  <EmployeePageGuard pageId="barcode_sheet_2" pageName="Student Barcode Sheet">
                     <BarcodeSheetPage />
                   </EmployeePageGuard>
                 }
@@ -280,14 +288,7 @@ export const App: React.FC = () => {
                   </EmployeePageGuard>
                 }
               />
-              <Route
-                path="barcode-sheet-2"
-                element={
-                  <EmployeePageGuard pageId="barcode_sheet_2" pageName="Student Barcode Sheet 2">
-                    <BarcodeSheetPage2 />
-                  </EmployeePageGuard>
-                }
-              />
+              <Route path="barcode-sheet-2" element={<LegacyBarcodeSheetRedirect />} />
               <Route
                 path="import-history"
                 element={

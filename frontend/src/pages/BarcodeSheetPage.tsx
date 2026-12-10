@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Download,
   Printer,
@@ -25,6 +26,8 @@ import {
   MessageSquare,
   KeyRound,
   Plus,
+  Lock,
+  Truck,
 } from 'lucide-react';
 import { BarcodeDisplay } from '../components/common/BarcodeDisplay';
 import { preparePrintBarcode } from '../utils/printBarcode';
@@ -35,6 +38,7 @@ import { Button } from '../components/common/Button';
 import { Order } from '../types';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { DispatchReportModal } from '../components/dispatch/DispatchReportModal';
 import { useAuth } from '../context/AuthContext';
 
 interface OrderItem {
@@ -74,15 +78,30 @@ interface BarcodeOrder {
 }
 
 export const BarcodeSheetPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const batchId = searchParams.get('batchId');
+  return <StudentBarcodeSheet key={batchId} batchId={batchId} />;
+};
+
+// The bulk delete endpoint accepts up to 500 IDs per request.
+const BULK_DELETE_LIMIT = 500;
+
+const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) => {
   const { success, error, warning } = useToast();
-  const { isAdmin } = useAuth();
-  const [orders, setOrders] = useState<BarcodeOrder[]>([]);
+  const { isAdmin, user } = useAuth();
+  const canResendEmail = isAdmin || user?.permissions?.includes('barcode_sheet_2');
+  const [isDispatchReportOpen, setIsDispatchReportOpen] = useState(false);
+  const [orders, setOrders] = useState<(BarcodeOrder & { serialNumber: number })[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
   const [startDateFilter, setStartDateFilter] = useState('');
   const [endDateFilter, setEndDateFilter] = useState('');
+  const [startTimeFilter, setStartTimeFilter] = useState('');
+  const [endTimeFilter, setEndTimeFilter] = useState('');
+  const [startSerialFilter, setStartSerialFilter] = useState('');
+  const [endSerialFilter, setEndSerialFilter] = useState('');
   const [productCodeFilter, setProductCodeFilter] = useState('');
   const [courierFilter, setCourierFilter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('CARDS');
@@ -129,9 +148,54 @@ export const BarcodeSheetPage: React.FC = () => {
     items: [],
   });
 
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const emailInFlight = useRef(false);
+
   // WhatsApp Modal states
   const [whatsAppModalOrder, setWhatsAppModalOrder] = useState<BarcodeOrder | null>(null);
   const [sendingWhatsAppId, setSendingWhatsAppId] = useState<string | null>(null);
+
+  // ─── Manual Dispatch (PIN Protected) ──────────────────────────────────────
+  const ADMIN_PIN = '1245';
+  const [isManualDispatchPinOpen, setIsManualDispatchPinOpen] = useState(false);
+  const [isManualDispatching, setIsManualDispatching] = useState(false);
+
+  const handleManualDispatchClick = () => {
+    if (selectedOrderIds.size === 0) {
+      warning('Please select at least one order to dispatch manually.');
+      return;
+    }
+    setIsManualDispatchPinOpen(true);
+  };
+
+  const handleManualDispatchConfirmed = async (pin: string) => {
+    setIsManualDispatchPinOpen(false);
+    setIsManualDispatching(true);
+    const ids = Array.from(selectedOrderIds);
+    let dispatched = 0;
+    let failed = 0;
+
+    for (const orderId of ids) {
+      try {
+        await api.post('/dispatch/verify', {
+          orderId,
+          action: 'QUICK_DISPATCH_ALL',
+          pin,
+          isManual: true,
+        });
+        dispatched++;
+      } catch (err: any) {
+        failed++;
+        console.error(`Failed to dispatch order ${orderId}:`, err);
+      }
+    }
+
+    setIsManualDispatching(false);
+    if (dispatched > 0) success(`✅ ${dispatched} order(s) manually dispatched!`);
+    if (failed > 0) error(`❌ ${failed} order(s) failed to dispatch.`);
+    setSelectedOrderIds(new Set());
+    await fetchOrders(search);
+  };
 
   const printTableRef = useRef<HTMLDivElement>(null);
   const printCardsRef = useRef<HTMLDivElement>(null);
@@ -139,10 +203,14 @@ export const BarcodeSheetPage: React.FC = () => {
   const fetchOrders = async (searchTerm = '') => {
     setLoading(true);
     try {
-      const params: any = {};
+      const params: Record<string, string> = {};
+      if (batchId) params.batchId = batchId;
       if (searchTerm) params.search = searchTerm;
       const res = await api.get('/orders/barcode-sheet', { params });
-      setOrders(res.data.data || []);
+      setOrders((res.data.data || []).map((order: BarcodeOrder, index: number) => ({
+        ...order,
+        serialNumber: index + 1,
+      })));
     } catch (err) {
       console.error('Failed to fetch barcode sheet', err);
       error('Barcode sheet data load karne me samasya aayi');
@@ -159,6 +227,10 @@ export const BarcodeSheetPage: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (searchInput !== search) {
+      setStartSerialFilter('');
+      setEndSerialFilter('');
+    }
     setSearch(searchInput);
     setSelectedOrderIds(new Set());
     fetchOrders(searchInput);
@@ -175,8 +247,8 @@ export const BarcodeSheetPage: React.FC = () => {
 
   const toggleAllVisibleOrders = () => {
     const visibleIds = filteredOrders.map((order) => order.id);
-    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.has(id));
     setSelectedOrderIds((current) => {
+      const allSelected = visibleIds.every((id) => current.has(id));
       const updated = new Set(current);
       visibleIds.forEach((id) => (allSelected ? updated.delete(id) : updated.add(id)));
       return updated;
@@ -191,14 +263,26 @@ export const BarcodeSheetPage: React.FC = () => {
     if (!confirmed) return;
 
     setIsDeletingOrders(true);
+    let processed = 0;
+    let deleted = 0;
     try {
-      const res = await api.delete('/orders/bulk-delete', { data: { orderIds } });
-      success(res.data?.message || `${orderIds.length} order(s) deleted`);
-      setSelectedOrderIds(new Set());
-      await fetchOrders(search);
+      for (let start = 0; start < orderIds.length; start += BULK_DELETE_LIMIT) {
+        const batch = orderIds.slice(start, start + BULK_DELETE_LIMIT);
+        const res = await api.delete('/orders/bulk-delete', { data: { orderIds: batch } });
+        processed += batch.length;
+        deleted += res.data.data.ordersRemoved;
+        setSelectedOrderIds((current) => {
+          const remaining = new Set(current);
+          batch.forEach((id) => remaining.delete(id));
+          return remaining;
+        });
+      }
+      success(`${deleted} selected order(s) deleted.`);
     } catch (err: any) {
-      error(err.response?.data?.message || 'Selected orders delete nahi ho paye');
+      const message = err.response?.data?.message || 'Selected orders delete nahi ho paye';
+      error(processed ? `${deleted} order(s) deleted before an error. ${message}` : message);
     } finally {
+      if (processed) await fetchOrders(search);
       setIsDeletingOrders(false);
     }
   };
@@ -341,6 +425,27 @@ export const BarcodeSheetPage: React.FC = () => {
     }
   };
 
+  const handleResendDispatchEmail = async (order: BarcodeOrder) => {
+    if (emailInFlight.current || !order.email) return;
+    emailInFlight.current = true;
+    setSendingEmailId(order.id);
+    try {
+      const { data } = await api.post<{ data: { emailDelivery: { sent: boolean; reason?: string } } }>(
+        `/orders/${order.id}/resend-dispatch-email`,
+      );
+      if (data.data.emailDelivery.sent) {
+        success(`Resend accepted the dispatch email for ${order.studentName}.`);
+      } else {
+        warning(data.data.emailDelivery.reason || 'Dispatch email was not sent.');
+      }
+    } catch (err: any) {
+      error(err.response?.data?.message || 'Could not resend the dispatch email.');
+    } finally {
+      emailInFlight.current = false;
+      setSendingEmailId(null);
+    }
+  };
+
   // ─── WhatsApp Dispatch Messaging Handlers ────────────────────────────────
   const handleSendAutomatedWhatsApp = async (order: BarcodeOrder) => {
     if (!order.mobileNumber) {
@@ -390,14 +495,14 @@ export const BarcodeSheetPage: React.FC = () => {
     }
 
     try {
-      const exportData = filteredOrders.map((order, idx) => {
+      const exportData = filteredOrders.map((order) => {
         const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
         const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
         const booksList = order.items.map((i) => i.bookCode).join(', ');
         const pendingCount = Math.max(0, order.totalRequired - order.totalDispatched);
 
         return {
-          'S.No': idx + 1,
+          'S.No': order.serialNumber,
           'Student Code (Barcode)': order.orderCode || '-',
           'Tracking ID': order.trackingId || '-',
           'Courier': getResolvedCourier(order),
@@ -417,7 +522,7 @@ export const BarcodeSheetPage: React.FC = () => {
               : pendingCount === order.totalRequired
               ? 'PENDING'
               : 'PARTIALLY DISPATCHED',
-          'Order Date': order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN') : '-',
+          'Order Date': order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '-',
         };
       });
 
@@ -472,68 +577,66 @@ export const BarcodeSheetPage: React.FC = () => {
       })[character] || character);
     const cardElements = Array.from(printContent.children);
     const printedAt = new Date().toLocaleString('en-IN');
-    const cardsPerPage = 40;
-    const pagesHtml = Array.from(
-      { length: Math.ceil(filteredOrders.length / cardsPerPage) },
-      (_, pageIndex) => {
-        const pageOrders = filteredOrders.slice(pageIndex * cardsPerPage, (pageIndex + 1) * cardsPerPage);
-        const cardsHtml = pageOrders.map((order, orderIndex) => {
-          const index = pageIndex * cardsPerPage + orderIndex;
-          const barcode = cardElements[index]?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
-          if (barcode) preparePrintBarcode(barcode);
-          const barcodeSvg = barcode?.outerHTML || '';
-          const productNames = (order.products || [])
-            .map((product) => product.productName)
-            .filter((name) => name && name !== 'Product' && name !== 'Default Product');
-          const courseName = productNames.join(' / ') ||
-            (order.productCode ? 'Course' : 'Books');
-          const productCode = (order.products || [])
-            .map((product) => product.productCode)
-            .filter(Boolean)
-            .join(', ') || order.productCode || '-';
-          const bookCodes = order.items.map((item) => item.bookCode).filter(Boolean).join(', ') || '-';
-
-          return `
-            <article class="student-card">
-              <div class="top-row">
-                <div class="barcode-col">
-                  <div class="barcode">${barcodeSvg}</div>
-                  <div class="barcode-book-codes">
-                    <span class="lbl">Book Code:</span>
-                    <span class="code-val">${escapeHtml(bookCodes)}</span>
-                  </div>
-                </div>
-                <div class="student">
-                  <div class="student-heading">
-                    <h2 class="name-large"><span class="serial-inline">#${index + 1}</span> ${escapeHtml(order.studentName)}</h2>
-
-                  </div>
-                  <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | Courier: <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | ⚖️ ${escapeHtml(order.weight)}` : ''}</p>
-                  <p>Student Code: <strong>${escapeHtml(order.orderCode || '-')}</strong></p>
-                  <p class="course"><span>Product:</span> ${escapeHtml(courseName)}</p>
-                  <p class="product-code"><span>Product Code:</span> ${escapeHtml(productCode)}</p>
-                </div>
-              </div>
-            </article>
-          `;
-        }).join('');
-
-        return `
-          <section class="print-page">
-            <div class="sheet-header">
-              <div>
-                <div class="sheet-title">Student Dispatch Barcode Sheet</div>
-                <div class="sheet-meta">
-                  Total Orders: ${filteredOrders.length} | Status: ${statusFilter} | Printed: ${escapeHtml(printedAt)}
-                </div>
-              </div>
-              <div class="brand">BookDispatch Logistics</div>
-            </div>
-            <main class="cards">${cardsHtml}</main>
-          </section>
-        `;
+    const columnsPerPage = 4;
+    const cardsPerColumn = 10;
+    const cardsPerPage = columnsPerPage * cardsPerColumn;
+    const cardsHtml = filteredOrders.map((order, index) => {
+      const barcode = cardElements[index]?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
+      if (barcode) {
+        barcode.querySelector('text')?.remove();
+        preparePrintBarcode(barcode);
       }
-    ).join('');
+      const barcodeSvg = barcode?.outerHTML || '';
+      const productNames = (order.products || [])
+        .map((product) => product.productName)
+        .filter((name) => name && name !== 'Product' && name !== 'Default Product');
+      const courseName = productNames.join(' / ') ||
+        (order.productCode ? 'Course' : 'Books');
+      const productCode = (order.products || [])
+        .map((product) => product.productCode)
+        .filter(Boolean)
+        .join(', ') || order.productCode || '-';
+      const bookCodes = order.items.map((item) => item.bookCode).filter(Boolean).map(escapeHtml).join(',<wbr>') || '-';
+
+      return `
+        <article class="student-card">
+          <div class="top-row">
+            <div class="barcode-col">
+              <div class="barcode">${barcodeSvg}</div>
+              <p class="student-code">${escapeHtml(order.orderCode || '-')}</p>
+            </div>
+            <div class="fit-box">
+              <div class="student fit-content">
+                <h2>#${order.serialNumber} ${escapeHtml(order.studentName)}</h2>
+                <p>Tracking ID: <strong>${escapeHtml(order.trackingId || '-')}</strong>${order.courierName ? ` | <strong>${escapeHtml(order.courierName)}</strong>` : ''}${order.weight ? ` | wt ${escapeHtml(order.weight)}` : ''}</p>
+                <p class="course"><span>Product:</span> ${escapeHtml(courseName)}</p>
+                <p class="product-code"><span>Product Code:</span> <strong>${escapeHtml(productCode)}</strong></p>
+              </div>
+            </div>
+          </div>
+          <div class="book-code-box fit-box">
+            <div class="barcode-book-codes fit-content">
+              <span class="lbl">Book Code:</span>
+              <span class="code-val">${bookCodes}</span>
+            </div>
+          </div>
+        </article>
+      `;
+    });
+    const pagesHtml = Array.from({ length: Math.ceil(cardsHtml.length / cardsPerPage) }, (_, index) => {
+      const start = index * cardsPerPage;
+      return `
+        <section class="print-page">
+          <div class="sheet-header">
+            <span>Student Barcode Sheet</span>
+            <span class="sheet-meta">
+              Total Orders: ${filteredOrders.length} | Status: ${statusFilter} | Printed: ${escapeHtml(printedAt)}
+            </span>
+          </div>
+          <main class="cards">${cardsHtml.slice(start, start + cardsPerPage).join('')}</main>
+        </section>
+      `;
+    }).join('');
 
     const win = window.open('', '_blank', 'width=1200,height=850');
     if (!win) {
@@ -548,7 +651,7 @@ export const BarcodeSheetPage: React.FC = () => {
           <meta charset="utf-8" />
           <title>Student Dispatch Barcode Cards - ${new Date().toLocaleDateString('en-IN')}</title>
           <style>
-            @page { size: A4 landscape; margin: 5mm; }
+            @page { size: A4 landscape; margin: 0 5mm 5mm; }
             * { box-sizing: border-box; }
             body {
               margin: 0;
@@ -580,51 +683,51 @@ export const BarcodeSheetPage: React.FC = () => {
               cursor: pointer;
             }
             .toolbar .close { background: #475569; }
+            .sheet-header {
+              display: flex;
+              align-items: baseline;
+              gap: 8px;
+              border-bottom: 1px solid #cbd5e1;
+              padding-bottom: 2px;
+              margin-bottom: 2px;
+              font-size: 12px;
+              font-weight: normal;
+              line-height: 1.15;
+            }
+            .sheet-meta { color: #64748b; }
             .print-page {
-              height: 200mm;
+              width: 287mm;
+              height: 204mm;
+              overflow: hidden;
+              break-inside: avoid;
               display: flex;
               flex-direction: column;
               break-after: page;
-              page-break-after: always;
             }
-            .print-page:last-child { break-after: auto; page-break-after: auto; }
-            .sheet-header {
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              border-bottom: 1px solid #cbd5e1;
-              padding-bottom: 3px;
-              margin-bottom: 4px;
-            }
-            .sheet-title { font-size: 11px; font-weight: 800; }
-            .sheet-meta { color: #64748b; font-size: 7px; margin-top: 1px; }
-            .brand { color: #1e3a8a; font-size: 8px; font-weight: 800; text-align: right; }
+            .print-page:last-child { break-after: auto; }
             .cards {
               flex: 1;
               min-height: 0;
               display: grid;
-              grid-template-columns: repeat(4, minmax(0, 1fr));
-              grid-template-rows: repeat(10, minmax(0, 1fr));
+              grid-template-columns: repeat(${columnsPerPage}, minmax(0, 1fr));
+              grid-template-rows: repeat(${cardsPerColumn}, minmax(0, 1fr));
               grid-auto-flow: column;
-              gap: 3px 5px;
+              gap: 2px 4px;
             }
             .student-card {
               min-width: 0;
               min-height: 0;
-              overflow: hidden;
-              padding: 3px 5px;
+              display: grid;
+              grid-template-rows: minmax(0, 1fr) 20px;
+              padding: 2px 4px;
               border: 1px solid #cbd5e1;
               border-radius: 4px;
-              break-inside: avoid;
-              page-break-inside: avoid;
-              display: flex;
-              flex-direction: column;
-              justify-content: center;
             }
+            .fit-box { min-width: 0; min-height: 0; overflow: hidden; }
             .top-row {
               display: grid;
-              grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
-              align-items: center;
+              grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+              grid-template-rows: minmax(0, 1fr);
               gap: 4px;
             }
             .barcode-col {
@@ -634,22 +737,15 @@ export const BarcodeSheetPage: React.FC = () => {
               align-items: center;
               justify-content: center;
             }
-            .barcode { min-width: 0; width: 100%; overflow: hidden; display: flex; justify-content: center; }
-            .barcode > div { min-width: 0; width: 100%; overflow: hidden; display: flex; justify-content: center; }
-            .student-heading { padding-right: 18px; }
-            .serial { position: absolute; top: 0; right: 0; padding: 1px 3px; border: 1px solid #cbd5e1; border-radius: 3px; background: #f8fafc; color: #475569; font-size: 6px; font-weight: 700; }
-            .barcode svg {
-              display: block;
-              width: 100%;
-              max-width: 100%;
-              height: 36px;
-            }
+            .barcode { width: 100%; display: flex; justify-content: center; }
+            .barcode svg { display: block; width: 100%; height: 28px; }
+            .student-code { margin: 0; font: normal 11px/1.05 monospace; text-align: center; overflow-wrap: anywhere; }
             .barcode-book-codes {
               width: 100%;
               margin-top: 1px;
               padding-top: 1px;
               border-top: 1px dashed #cbd5e1;
-              font-size: 5.5px;
+              font-size: 10px;
               line-height: 1.1;
               color: #1e1b4b;
               text-align: center;
@@ -669,13 +765,13 @@ export const BarcodeSheetPage: React.FC = () => {
               font-weight: 700;
             }
             .student { position: relative; min-width: 0; overflow-wrap: anywhere; }
-            .student h2 { min-width: 0; margin: 0 0 1px; font-size: 7px; font-weight: 700; line-height: 1.05; }
-            .student p { margin: 0; color: #64748b; font-size: 5.5px; line-height: 1.05; }
+            .student h2 { min-width: 0; margin: 0 0 1px; font-size: 14px; font-weight: 700; line-height: 1; }
+            .student p { margin: 0; color: #64748b; font-size: 11px; line-height: 1.05; }
             .student p strong { color: #334155; font-family: monospace; }
-            .student .course { margin-top: 1px; color: #334155; font-size: 6px; font-weight: 700; line-height: 1.05; }
-            .student .product-code { color: #4338ca; font-family: monospace; font-size: 5.5px; line-height: 1.05; overflow-wrap: anywhere; }
-            .student .product-code span:first-child { color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
-            .code-value { color: #4338ca !important; font-family: monospace; font-weight: 700 !important; }
+            .student .course { color: #334155; font-size: 13px; font-weight: 700; line-height: 1.05; }
+            .student .product-code { color: #4338ca; font-family: monospace; font-size: 11px; line-height: 1.05; overflow-wrap: anywhere; }
+            .student .product-code span { color: #64748b; font-family: Arial, sans-serif; font-weight: 700; }
+            .student .product-code strong { color: inherit; font-size: 16.5px; }
             @media print {
               body { padding: 0; }
               .toolbar { display: none; }
@@ -693,7 +789,27 @@ export const BarcodeSheetPage: React.FC = () => {
             </span>
           </div>
           ${pagesHtml}
-          <script>setTimeout(() => window.print(), 500);</script>
+          <script>
+            const overflowing = Array.from(document.querySelectorAll('.fit-content'))
+              .map((content) => ({
+                content,
+                height: content.parentElement.getBoundingClientRect().height,
+                min: 0,
+                max: 1,
+              }))
+              .filter(({ content, height }) => content.getBoundingClientRect().height > height);
+            // Resize only overflowing text. Measure in batches to avoid laying out each card separately.
+            for (let step = 0; step < 8; step++) {
+              for (const box of overflowing) box.content.style.zoom = (box.min + box.max) / 2;
+              for (const box of overflowing) {
+                const zoom = Number(box.content.style.zoom);
+                if (box.content.getBoundingClientRect().height <= box.height) box.min = zoom;
+                else box.max = zoom;
+              }
+            }
+            for (const box of overflowing) box.content.style.zoom = box.min;
+            setTimeout(() => window.print(), 500);
+          </script>
         </body>
       </html>
     `);
@@ -726,7 +842,7 @@ export const BarcodeSheetPage: React.FC = () => {
       <html>
         <head>
           <meta charset="utf-8" />
-          <title>Student Dispatch Barcode Sheet - ${new Date().toLocaleDateString('en-IN')}</title>
+          <title>Student Barcode Sheet - ${new Date().toLocaleDateString('en-IN')}</title>
           <style>
             @page {
               size: A4 landscape;
@@ -970,7 +1086,7 @@ export const BarcodeSheetPage: React.FC = () => {
           <div class="sheet-wrapper">
             <div class="sheet-header">
               <div>
-                <div class="title">📦 Student Dispatch Barcode Sheet (छात्र बारकोड शीट)</div>
+                <div class="title">📦 Student Barcode Sheet (छात्र बारकोड शीट)</div>
                 <div class="meta">
                   Total Orders: ${filteredOrders.length} | Status: ${statusFilter} | Printed on: ${new Date().toLocaleString('en-IN')}
                 </div>
@@ -1148,47 +1264,48 @@ export const BarcodeSheetPage: React.FC = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [orders]);
 
-  // Date inputs and order timestamps are compared using the business timezone (IST).
-  const getOrderDateKey = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? ''
-      : new Date(date.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  };
+  // If only one date is entered, it can serve as the date for both time inputs.
+  const hasTimeFilter = Boolean(startTimeFilter || endTimeFilter);
+  const startDate = startDateFilter || (hasTimeFilter ? endDateFilter : '');
+  const endDate = endDateFilter || (hasTimeFilter ? startDateFilter : '');
+  const startAt = startDate ? Date.parse(`${startDate}T${startTimeFilter || '00:00'}:00+05:30`) : -Infinity;
+  const endBefore = endDate ? Date.parse(`${endDate}T${endTimeFilter || '23:59'}:00+05:30`) + 60_000 : Infinity;
+  const startSerial = startSerialFilter ? Number(startSerialFilter) : 1;
+  const endSerial = endSerialFilter ? Number(endSerialFilter) : Infinity;
+  const invalidSerial =
+    (Boolean(startSerialFilter) && (!Number.isSafeInteger(startSerial) || startSerial < 1)) ||
+    (Boolean(endSerialFilter) && (!Number.isSafeInteger(endSerial) || endSerial < 1));
+  const filterError =
+    hasTimeFilter && !startDate && !endDate
+      ? 'Select an order date to filter by time.'
+      : startAt >= endBefore
+      ? 'The end date and time must be on or after the start date and time.'
+      : invalidSerial
+      ? 'Enter positive whole numbers for the serial range.'
+      : startSerial > endSerial
+      ? 'The ending serial number must be on or after the starting serial number.'
+      : '';
 
-  // Apply status, date range, course, and courier filters to the loaded search results.
-  const filteredOrders = orders.filter((order) => {
-    if (statusFilter === 'PENDING' && order.status === 'COMPLETED') return false;
-    if (statusFilter === 'COMPLETED' && order.status !== 'COMPLETED') return false;
+  const matchingOrders = filterError ? [] : orders.filter((order) => {
+    if (order.serialNumber < startSerial || order.serialNumber > endSerial) return false;
     if (productCodeFilter && !(order.products || []).some((product) => product.productCode === productCodeFilter)) {
       return false;
     }
-    if (courierFilter !== 'ALL') {
-      const resolved = getResolvedCourier(order).toUpperCase();
-      const target = courierFilter.toUpperCase();
-      if (resolved !== target) return false;
-    }
-
-    const orderDate = order.createdAt ? getOrderDateKey(order.createdAt) : '';
-    if (startDateFilter && (!orderDate || orderDate < startDateFilter)) return false;
-    if (endDateFilter && (!orderDate || orderDate > endDateFilter)) return false;
-    return true;
-  });
-
-  const matchingOrders = orders.filter((order) => {
-    if (productCodeFilter && !(order.products || []).some((product) => product.productCode === productCodeFilter)) {
+    if (courierFilter !== 'ALL' && getResolvedCourier(order).toUpperCase() !== courierFilter.toUpperCase()) {
       return false;
     }
-    if (courierFilter !== 'ALL') {
-      const resolved = getResolvedCourier(order).toUpperCase();
-      const target = courierFilter.toUpperCase();
-      if (resolved !== target) return false;
+    if (startDate || endDate) {
+      const createdAt = Date.parse(order.createdAt || '');
+      return createdAt >= startAt && createdAt < endBefore;
     }
-    const orderDate = order.createdAt ? getOrderDateKey(order.createdAt) : '';
-    if (startDateFilter && (!orderDate || orderDate < startDateFilter)) return false;
-    if (endDateFilter && (!orderDate || orderDate > endDateFilter)) return false;
     return true;
   });
+  const filteredOrders = matchingOrders.filter((order) => {
+    if (statusFilter === 'PENDING') return order.status !== 'COMPLETED';
+    if (statusFilter === 'COMPLETED') return order.status === 'COMPLETED';
+    return true;
+  });
+  const allVisibleOrdersSelected = filteredOrders.length > 0 && filteredOrders.every((order) => selectedOrderIds.has(order.id));
   const pendingOrdersCount = matchingOrders.filter((order) => order.status !== 'COMPLETED').length;
   const completedOrdersCount = matchingOrders.length - pendingOrdersCount;
 
@@ -1200,15 +1317,22 @@ export const BarcodeSheetPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <ScanLine size={24} className="text-red-600" />
-              <span>Student Dispatch Barcode Sheet (छात्र बारकोड व फास्ट स्कैन)</span>
+              <span>Student Barcode Sheet (छात्र बारकोड व फास्ट स्कैन)</span>
             </h1>
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-200">
               Live Dispatch Desk
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।
+            {batchId
+              ? 'Barcodes for the selected upload. Choose Card View or Table Sheet, then Print / PDF Sheet.'
+              : 'Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।'}
           </p>
+          {batchId && (
+            <Link to={isAdmin ? '/admin/import-history' : '/employee/import-history'} className="mt-1 inline-block text-xs font-semibold text-red-700 hover:underline">
+              Back to Import History
+            </Link>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -1239,8 +1363,9 @@ export const BarcodeSheetPage: React.FC = () => {
           {/* Export Excel (.xlsx) Button */}
           <button
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            title="Download full sheet as real Excel (.xlsx) file to share or print"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || filteredOrders.length === 0}
+            title="Download matching orders as Excel (.xlsx)"
           >
             <FileSpreadsheet size={14} />
             <span>Export Excel (.xlsx)</span>
@@ -1249,12 +1374,52 @@ export const BarcodeSheetPage: React.FC = () => {
           {/* Print / Download PDF Button */}
           <button
             onClick={viewMode === 'CARDS' ? handlePrintCards : handlePrintTable}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            title="Print or Save as PDF to send to someone else"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || filteredOrders.length === 0}
+            title="Print matching student barcodes or save as PDF"
           >
             <Printer size={14} />
             <span>Print / PDF Sheet</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsDispatchReportOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold"
+          >
+            <FileSpreadsheet size={14} />
+            Dispatch Report (रिपोर्ट)
+          </button>
+
+          {/* ─── Manual Order Dispatch Button (PIN Protected) ─── */}
+          {isAdmin && (
+            <button
+              onClick={handleManualDispatchClick}
+              disabled={selectedOrderIds.size === 0 || isManualDispatching}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer ${
+                selectedOrderIds.size > 0 && !isManualDispatching
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+              }`}
+              title="Select orders and dispatch them manually with admin PIN verification"
+            >
+              {isManualDispatching ? (
+                <>
+                  <RefreshCw size={14} className="animate-spin" />
+                  <span>Dispatching...</span>
+                </>
+              ) : (
+                <>
+                  <Truck size={14} />
+                  <span>Manual Dispatch</span>
+                  {selectedOrderIds.size > 0 && (
+                    <span className="bg-white text-blue-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full ml-0.5">
+                      {selectedOrderIds.size}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1392,7 +1557,7 @@ export const BarcodeSheetPage: React.FC = () => {
             ))}
           </select>
           <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-            From
+            Order date from
             <input
               type="date"
               value={startDateFilter}
@@ -1406,7 +1571,7 @@ export const BarcodeSheetPage: React.FC = () => {
             />
           </label>
           <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-            To
+            Order date to
             <input
               type="date"
               value={endDateFilter}
@@ -1419,6 +1584,26 @@ export const BarcodeSheetPage: React.FC = () => {
               aria-label="End date"
             />
           </label>
+          {([
+            ['Time from (IST)', 'time', startTimeFilter, setStartTimeFilter],
+            ['Time to (IST)', 'time', endTimeFilter, setEndTimeFilter],
+            ['Serial from', 'number', startSerialFilter, setStartSerialFilter],
+            ['Serial to', 'number', endSerialFilter, setEndSerialFilter],
+          ] as const).map(([label, type, value, setValue]) => (
+            <label key={label} className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+              {label}
+              <input
+                type={type}
+                min={type === 'number' ? 1 : undefined}
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setSelectedOrderIds(new Set());
+                }}
+                className={`px-2 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 focus:outline-none focus:ring-2 focus:ring-red-500 ${type === 'number' ? 'w-20' : ''}`}
+              />
+            </label>
+          ))}
           <button
             type="submit"
             className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg cursor-pointer"
@@ -1432,6 +1617,10 @@ export const BarcodeSheetPage: React.FC = () => {
               setSearch('');
               setStartDateFilter('');
               setEndDateFilter('');
+              setStartTimeFilter('');
+              setEndTimeFilter('');
+              setStartSerialFilter('');
+              setEndSerialFilter('');
               setProductCodeFilter('');
               setCourierFilter('ALL');
               setStatusFilter('ALL');
@@ -1446,8 +1635,18 @@ export const BarcodeSheetPage: React.FC = () => {
           {isAdmin && (
             <button
               type="button"
+              onClick={toggleAllVisibleOrders}
+              disabled={loading || filteredOrders.length === 0 || isDeletingOrders || isManualDispatching}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {allVisibleOrdersSelected ? 'Deselect All' : `Select All (${filteredOrders.length})`}
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
               onClick={handleDeleteSelectedOrders}
-              disabled={selectedOrderIds.size === 0 || isDeletingOrders}
+              disabled={loading || selectedOrderIds.size === 0 || isDeletingOrders || isManualDispatching}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
               title="Permanently delete selected orders"
             >
@@ -1459,7 +1658,9 @@ export const BarcodeSheetPage: React.FC = () => {
       </div>
 
       {/* ─── MAIN CONTENT: TABLE OR CARDS ───────────────────────────────────── */}
-      {loading ? (
+      {filterError ? (
+        <p role="alert" className="text-sm text-rose-700">{filterError}</p>
+      ) : loading ? (
         <div className="py-20 text-center">
           <div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           <p className="text-xs text-slate-500">Student Barcode Sheet load ho rahi hai...</p>
@@ -1491,12 +1692,14 @@ export const BarcodeSheetPage: React.FC = () => {
                       <th className="no-print py-3 px-2 text-center">
                         <input
                           type="checkbox"
-                          checked={filteredOrders.length > 0 && filteredOrders.every((order) => selectedOrderIds.has(order.id))}
+                          checked={allVisibleOrdersSelected}
+                          disabled={isDeletingOrders}
                           onChange={toggleAllVisibleOrders}
                           aria-label="Select all visible orders"
                         />
                       </th>
                     )}
+                    <th className="py-3 px-3 whitespace-nowrap">S.No</th>
                     <th className="py-3 px-3 text-center w-64">Bar Code (बारकोड)</th>
                     <th className="py-3 px-3 whitespace-nowrap">Student Code</th>
                     <th className="py-3 px-3 whitespace-nowrap">Tracking ID</th>
@@ -1510,7 +1713,7 @@ export const BarcodeSheetPage: React.FC = () => {
                   </tr>
                 </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOrders.map((order, index) => {
+                {filteredOrders.map((order) => {
                   const courseName = order.products?.map((p) => p.productName).join(' / ') || 'Course';
                   const productCode = order.products?.map((p) => p.productCode).join(', ') || order.productCode;
                   const booksString = order.items.map((item) => `${item.bookCode} — ${item.bookName}`).join(', ');
@@ -1533,11 +1736,13 @@ export const BarcodeSheetPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.has(order.id)}
+                            disabled={isDeletingOrders}
                             onChange={() => toggleOrderSelection(order.id)}
                             aria-label={`Select order for ${order.studentName}`}
                           />
                         </td>
                       )}
+                      <td className="py-2.5 px-3">{order.serialNumber}</td>
                       {/* 1. Barcode Column (Code128 Graphic - Extra Large & Scannable) */}
                       <td className="py-2.5 px-3 text-center barcode-cell bg-white/60">
                         <div className="inline-block bg-white p-1.5 rounded border border-slate-200 shadow-2xs">
@@ -1675,7 +1880,7 @@ export const BarcodeSheetPage: React.FC = () => {
               : 'hidden'
           }
         >
-          {filteredOrders.map((order, index) => {
+          {filteredOrders.map((order) => {
             const orderProductNames = (order.products || [])
               .map((product) => product.productName)
               .filter((name) => name && name !== 'Product' && name !== 'Default Product');
@@ -1698,12 +1903,9 @@ export const BarcodeSheetPage: React.FC = () => {
                       <span className="text-[9px] font-mono font-bold text-indigo-700 break-words">
                         {order.items.map((item) => item.bookCode).filter(Boolean).join(', ') || '-'}
                       </span>
-                      <div className="mt-0.5 text-[9px] text-slate-600 break-words">
-                        {order.items.map((item) => item.bookName).filter(Boolean).join(', ')}
-                      </div>
                     </div>
                   </div>
-                  <div className="student min-w-0">
+                  <div className="student relative min-w-0">
                     <div className="pr-6">
                       <h3 className="min-w-0 font-bold text-slate-900 text-xs leading-tight break-words" title={order.studentName}>
                         {order.studentName}
@@ -1715,13 +1917,14 @@ export const BarcodeSheetPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.has(order.id)}
+                            disabled={isDeletingOrders}
                             onChange={() => toggleOrderSelection(order.id)}
                             aria-label={`Select order for ${order.studentName}`}
                           />
                         </label>
                       )}
                       <span className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                        #{index + 1}
+                        #{order.serialNumber}
                       </span>
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1 break-words flex flex-wrap items-center gap-1.5">
@@ -1765,6 +1968,19 @@ export const BarcodeSheetPage: React.FC = () => {
                     >
                       <MessageSquare size={13} />
                     </button>
+                    {canResendEmail && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResendDispatchEmail(order)}
+                        disabled={!order.email || sendingEmailId !== null}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
+                        title={order.email ? 'Resend dispatch email' : 'No student email address'}
+                        aria-label={`Resend email to ${order.studentName}`}
+                        aria-busy={sendingEmailId === order.id}
+                      >
+                        {sendingEmailId === order.id ? <RefreshCw size={13} className="animate-spin" /> : <Mail size={13} />}
+                      </button>
+                    )}
                     {isAdmin && (
                       <button
                         type="button"
@@ -2157,6 +2373,16 @@ export const BarcodeSheetPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* ─── Manual Dispatch Admin PIN Modal ─── */}
+      <SecurityPinModal
+        isOpen={isManualDispatchPinOpen}
+        onClose={() => setIsManualDispatchPinOpen(false)}
+        onSuccess={handleManualDispatchConfirmed}
+        title="Manual Dispatch Verification"
+        description={`Enter admin PIN to manually dispatch ${selectedOrderIds.size} selected order(s). All pending books in these orders will be marked as dispatched.`}
+      />
+      <DispatchReportModal isOpen={isDispatchReportOpen} onClose={() => setIsDispatchReportOpen(false)} />
     </div>
   );
 };

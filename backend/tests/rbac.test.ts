@@ -309,10 +309,11 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(res.status).toBe(200);
+      expect(res.body.data).not.toContainEqual(expect.objectContaining({ id: 'barcode_sheet' }));
       expect(res.body.data).toEqual(expect.arrayContaining([
         expect.objectContaining({ id: 'book_from_center', employeePath: '/employee/book-from-center' }),
         expect.objectContaining({ id: 'damage', employeePath: '/employee/damage' }),
-        expect.objectContaining({ id: 'barcode_sheet_2', employeePath: '/employee/barcode-sheet-2' }),
+        expect.objectContaining({ id: 'barcode_sheet_2', name: 'Student Barcode Sheet', employeePath: '/employee/barcode-sheet' }),
         expect.objectContaining({ id: 'import_history', employeePath: '/employee/import-history' }),
         expect.objectContaining({ id: 'dispatch_history', employeePath: '/employee/dispatch-history' }),
       ]));
