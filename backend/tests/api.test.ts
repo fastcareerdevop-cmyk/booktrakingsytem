@@ -469,7 +469,6 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(emailSpy).toHaveBeenCalledWith(
         expect.objectContaining({ email: 'singlebook@example.com' }),
         expect.any(Array),
-        'smtp',
         {
           dispatchDate: '08-12-26',
           courierName: 'DTDC',

@@ -35,7 +35,8 @@ export async function verifyEmailTransport() {
   }
 
   if (resendClient) {
-    console.info('[EMAIL] Resend HTTP API configured and active (HTTPS port 443).');
+    console.info('[EMAIL] Resend HTTP API configured (HTTPS port 443).');
+    return;
   }
 
   if (smtpTransporter) {
@@ -46,8 +47,22 @@ export async function verifyEmailTransport() {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`[EMAIL] SMTP transport check failed: ${message}`);
     }
-  } else if (!resendClient) {
+  } else {
     console.warn('[EMAIL] No transport configured. Set RESEND_API_KEY or SMTP_HOST+SMTP_USER+SMTP_PASS.');
+  }
+}
+
+async function sendViaResend(message: { from: string; to: string; subject: string; text: string; html?: string }) {
+  if (!resendClient) return { sent: false, reason: 'RESEND_NOT_CONFIGURED' };
+
+  try {
+    const { data, error } = await resendClient.emails.send(message);
+    if (error || !data?.id) {
+      return { sent: false, reason: error?.message || 'RESEND_REJECTED' };
+    }
+    return { sent: true, messageId: data.id, fallback: false };
+  } catch (error) {
+    return { sent: false, reason: error instanceof Error ? error.message : 'RESEND_EXCEPTION' };
   }
 }
 
@@ -59,7 +74,6 @@ export async function sendOrderEmail(
     orderCode?: string;
   },
   items: Array<{ bookCode: string; bookName: string; requiredQuantity: number; dispatchedQuantity: number }>,
-  preferredTransport: 'resend' | 'smtp' = 'resend',
   dispatch?: DispatchEmailDetails,
 ) {
   if (!student.email) {
@@ -72,15 +86,12 @@ export async function sendOrderEmail(
   }
 
   if (dispatch) {
-    if (!smtpTransporter) return { sent: false, reason: 'SMTP_NOT_CONFIGURED' };
-    const info = await smtpTransporter.sendMail({
+    return sendViaResend({
       from: 'FAST Education <dispatch@fast.edu.in>',
       to: student.email,
       subject: `Your FAST Education books have been dispatched - ${student.trackingId}`,
       text: dispatchEmailText(student.name, student.trackingId, dispatch),
     });
-    if (!info.accepted.length) return { sent: false, reason: 'SMTP_REJECTED' };
-    return { sent: true, messageId: info.messageId, fallback: false };
   }
 
   const itemRows = items
@@ -120,31 +131,12 @@ export async function sendOrderEmail(
     .map((item) => `${item.bookCode} - ${item.bookName} (${item.requiredQuantity} required, ${item.dispatchedQuantity} dispatched)`)
     .join('\n')}`;
 
-  if (resendClient && (preferredTransport === 'resend' || !smtpTransporter)) {
+  if (resendClient) {
     const from = ENV.SMTP_FROM && !ENV.SMTP_FROM.includes('fastdispatch.in') && !ENV.SMTP_FROM.includes('AAPKI')
       ? ENV.SMTP_FROM
       : 'FAST DISPATCH PRO <onboarding@resend.dev>';
 
-    try {
-      const response = await resendClient.emails.send({
-        from,
-        to: student.email,
-        subject,
-        html,
-        text,
-      });
-
-      if (response.error) {
-        console.error(`[EMAIL] Resend API rejected message for ${student.email}:`, response.error);
-        return { sent: false, reason: response.error.message || 'RESEND_REJECTED' };
-      }
-
-      console.info(`[EMAIL] Resend API sent email to ${student.email} (id: ${response.data?.id})`);
-      return { sent: true, messageId: response.data?.id, fallback: false };
-    } catch (err: any) {
-      console.error(`[EMAIL] Resend exception for ${student.email}:`, err);
-      return { sent: false, reason: err.message || 'RESEND_EXCEPTION' };
-    }
+    return sendViaResend({ from, to: student.email, subject, html, text });
   }
 
   if (smtpTransporter) {
