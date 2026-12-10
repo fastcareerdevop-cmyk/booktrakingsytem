@@ -114,7 +114,7 @@ function OrderResult({ order }: { order: InquiryOrder }) {
       </header>
       {feedback && <p role={feedback.success ? 'status' : 'alert'}
         className={`px-4 pt-2 text-xs ${feedback.success ? 'text-emerald-700' : 'text-red-700'}`}>{feedback.message}</p>}
-      <dl className="grid gap-x-4 gap-y-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-x-4 gap-y-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
         {details.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="font-medium text-slate-500">{label}</dt>
