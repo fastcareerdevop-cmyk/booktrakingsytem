@@ -26,6 +26,7 @@ import {
   PackageCheck,
   Lock,
   Search,
+  ChevronDown,
 } from 'lucide-react';
 
 export const DashboardLayout: React.FC = () => {
@@ -33,6 +34,7 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openCategory, setOpenCategory] = useState<(typeof RBAC_CATEGORIES)[number] | null>(null);
 
   const handleLogout = () => {
     logout();
@@ -186,7 +188,7 @@ export const DashboardLayout: React.FC = () => {
           </div>
 
           {/* Navigation Links */}
-          <nav aria-label="Sidebar navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-2">
+          <nav aria-label="Sidebar navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
             {isPending ? (
               <div className="p-3 bg-amber-950/40 border border-amber-800/60 rounded-xl text-center space-y-2 my-2">
                 <Clock className="w-5 h-5 text-amber-400 mx-auto animate-pulse" />
@@ -208,31 +210,44 @@ export const DashboardLayout: React.FC = () => {
                 <p className="text-xs text-slate-400">No pages currently assigned.</p>
               </div>
             ) : (
-              groupedNavItems.map(({ category, items }) => (
-                <section key={category} aria-label={category}>
-                  <h2 className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {category}
-                  </h2>
-                  <ul className="ml-3 space-y-0.5 border-l border-slate-700/70 pl-2">
-                    {items.map((item) => (
-                      <li key={item.path}>
-                        <NavLink
-                          to={item.path}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
-                            isActive
-                              ? 'bg-red-600 font-semibold text-white shadow-xs'
-                              : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
-                          }`}
-                        >
-                          <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
-                          <span className="truncate">{item.label}</span>
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
+              groupedNavItems.map(({ category, items }, index) => {
+                const expanded = openCategory === category;
+                const panelId = `sidebar-category-${index}`;
+                return (
+                  <section key={category} aria-label={category}>
+                    <h2>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={panelId}
+                        onClick={() => setOpenCategory((current) => current === category ? null : category)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-slate-800 hover:text-white"
+                      >
+                        {category}
+                        <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                      </button>
+                    </h2>
+                    <ul id={panelId} hidden={!expanded} className="ml-3 mt-1 space-y-0.5 border-l border-slate-700/70 pl-2">
+                      {items.map((item) => (
+                        <li key={item.path}>
+                          <NavLink
+                            to={item.path}
+                            onClick={() => setMobileMenuOpen(false)}
+                            className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
+                              isActive
+                                ? 'bg-red-600 font-semibold text-white shadow-xs'
+                                : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
+                            }`}
+                          >
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
+                            <span className="truncate">{item.label}</span>
+                          </NavLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })
             )}
           </nav>
         </div>
