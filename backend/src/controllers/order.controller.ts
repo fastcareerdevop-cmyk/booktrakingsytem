@@ -106,6 +106,17 @@ export async function markOrderEmailSent(req: AuthenticatedRequest, res: Respons
   }
 }
 
+export async function resendDispatchEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const id = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid order ID.').parse(req.params.id);
+    const result = await orderService.resendDispatchEmail(id, req.user!.id);
+    const message = result.emailDelivery.sent ? 'Dispatch email accepted by Resend.' : 'Dispatch email was not sent.';
+    return successResponse(res, message, result);
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function retryOrderWhatsApp(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const { id } = req.params;

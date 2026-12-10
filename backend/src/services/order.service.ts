@@ -3,6 +3,7 @@ import { Order, DispatchLog, ImportBatch, VerificationAttempt, BookStock } from 
 import { logAudit } from '../utils/audit';
 import { parseDateFilter } from '../utils/date';
 import { sendOrderEmail } from './email.service';
+import { buildDispatchEmailDetails } from './dispatchEmail.template';
 import { sendOrderWhatsAppMessage } from './whatsapp.service';
 import { verifySecurityPin } from './security.service';
 import { resolveCourierTracking, normalizeBookCode } from '../utils/normalize';
@@ -407,6 +408,36 @@ export async function markOrderEmailSent(orderId: string, actorUserId: string) {
     whatsappDelivery: whatsappResult,
     alreadySent: false,
   };
+}
+
+export async function resendDispatchEmail(orderId: string, actorUserId: string) {
+  const order = await Order.findById(orderId)
+    .populate<{ importBatchId: { uploadedAt: Date } | null }>('importBatchId', 'uploadedAt');
+  if (!order) {
+    throw { statusCode: 404, message: 'Order not found', code: 'ORDER_NOT_FOUND' };
+  }
+  if (!order.email) {
+    throw { statusCode: 400, message: 'This order has no student email address.', code: 'NO_EMAIL' };
+  }
+
+  const emailDelivery = await sendOrderEmail(
+    { name: order.studentName, email: order.email, trackingId: order.trackingId, orderCode: order.orderCode },
+    order.items,
+    buildDispatchEmailDetails(order, order.items, order.importBatchId?.uploadedAt),
+  );
+  if (emailDelivery.sent) {
+    order.emailSentAt = new Date();
+    await order.save();
+  }
+
+  await logAudit({
+    actorUserId,
+    action: 'ORDER_DISPATCH_EMAIL_RESEND',
+    entityType: 'Order',
+    entityId: order.id,
+    metadata: { trackingId: order.trackingId, emailDelivery, emailSentAt: order.emailSentAt },
+  });
+  return { id: order.id, emailSentAt: order.emailSentAt, emailDelivery };
 }
 
 export async function retryOrderWhatsApp(orderId: string, actorUserId: string) {

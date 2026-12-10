@@ -144,6 +144,9 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
     items: [],
   });
 
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const emailInFlight = useRef(false);
+
   // WhatsApp Modal states
   const [whatsAppModalOrder, setWhatsAppModalOrder] = useState<BarcodeOrder | null>(null);
   const [sendingWhatsAppId, setSendingWhatsAppId] = useState<string | null>(null);
@@ -403,6 +406,27 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
       throw err;
     } finally {
       setIsSavingEdit(false);
+    }
+  };
+
+  const handleResendDispatchEmail = async (order: BarcodeOrder) => {
+    if (emailInFlight.current || !order.email) return;
+    emailInFlight.current = true;
+    setSendingEmailId(order.id);
+    try {
+      const { data } = await api.post<{ data: { emailDelivery: { sent: boolean; reason?: string } } }>(
+        `/orders/${order.id}/resend-dispatch-email`,
+      );
+      if (data.data.emailDelivery.sent) {
+        success(`Resend accepted the dispatch email for ${order.studentName}.`);
+      } else {
+        warning(data.data.emailDelivery.reason || 'Dispatch email was not sent.');
+      }
+    } catch (err: any) {
+      error(err.response?.data?.message || 'Could not resend the dispatch email.');
+    } finally {
+      emailInFlight.current = false;
+      setSendingEmailId(null);
     }
   };
 
@@ -1913,6 +1937,17 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                       aria-label="Send WhatsApp"
                     >
                       <MessageSquare size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleResendDispatchEmail(order)}
+                      disabled={!order.email || sendingEmailId !== null}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
+                      title={order.email ? 'Resend dispatch email' : 'No student email address'}
+                      aria-label={`Resend email to ${order.studentName}`}
+                      aria-busy={sendingEmailId === order.id}
+                    >
+                      {sendingEmailId === order.id ? <RefreshCw size={13} className="animate-spin" /> : <Mail size={13} />}
                     </button>
                     {isAdmin && (
                       <button

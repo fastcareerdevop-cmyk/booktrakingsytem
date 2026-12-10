@@ -146,6 +146,49 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
     }
   });
 
+  it('resends the dispatch template without changing WhatsApp or clearing an earlier send on failure', async () => {
+    const previousSend = new Date('2026-12-01T04:00:00Z');
+    const order = await Order.create({
+      orderCode: 'RESEND-TEST-' + randomUUID(), studentName: 'Resend Student', mobileNumber: '7878902021',
+      email: 'resend-student@example.test', trackingId: 'RESEND-TRACK', courierName: 'DTDC',
+      courierTrackingUrl: 'https://example.test/tracking', dispatchDate: '2026-12-02',
+      emailSentAt: previousSend, whatsappSentAt: previousSend, importBatchId: new mongoose.Types.ObjectId(),
+      items: [{ bookCode: 'RESEND-BOOK', bookName: 'Resend Book', productName: 'Resend Course', requiredQuantity: 1, dispatchedQuantity: 1 }],
+    });
+    const email = vi.spyOn(emailService, 'sendOrderEmail');
+    try {
+      const endpoint = `/api/orders/${order.id}/resend-dispatch-email`;
+      const unauthorized = await request(app).post(endpoint).set('Authorization', `Bearer ${employeeToken}`);
+      expect(unauthorized.status).toBe(403);
+      expect(email).not.toHaveBeenCalled();
+      const resend = () => request(app).post(endpoint).set('Authorization', `Bearer ${adminToken}`);
+
+      email.mockResolvedValueOnce({ sent: false, reason: 'PROVIDER_REJECTED' });
+      const failed = await resend();
+      expect(failed.status).toBe(200);
+      expect(failed.body.data).toMatchObject({
+        emailSentAt: previousSend.toISOString(), emailDelivery: { sent: false },
+      });
+
+      email.mockResolvedValueOnce({ sent: true, messageId: 'resend-id', fallback: false });
+      const sent = await resend();
+      expect(sent.status).toBe(200);
+      expect(sent.body.data.emailDelivery.sent).toBe(true);
+      expect(email).toHaveBeenLastCalledWith(
+        expect.objectContaining({ email: order.email, trackingId: 'RESEND-TRACK' }),
+        expect.any(Array),
+        { dispatchDate: '02-12-26', courierName: 'DTDC', courierTrackingUrl: 'https://example.test/tracking', consignment: 'Resend Course' },
+      );
+      const saved = await Order.findById(order.id);
+      expect(saved?.emailSentAt?.getTime()).toBeGreaterThan(previousSend.getTime());
+      expect(saved?.whatsappSentAt).toEqual(previousSend);
+    } finally {
+      email.mockRestore();
+      await Order.deleteOne({ _id: order._id });
+      await AuditLog.deleteMany({ entityId: order.id });
+    }
+  });
+
   describe('1. Authentication & Role Permissions', () => {
     it('should reject invalid credentials with 401', async () => {
       const res = await request(app)
