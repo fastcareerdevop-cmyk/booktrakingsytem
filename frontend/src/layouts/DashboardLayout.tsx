@@ -106,9 +106,11 @@ export const DashboardLayout: React.FC = () => {
 
   const navItems = isAdmin ? adminNavItems : filteredEmployeeNavItems;
   const pathKey = isAdmin ? 'adminPath' : 'employeePath';
+  const dashboardPath = DISPATCH_SYSTEM_PAGES.find((page) => page.id === 'dashboard')?.[pathKey];
+  const dashboardItem = navItems.find((item) => item.path === dashboardPath);
   const groupedNavItems = RBAC_CATEGORIES.map((category) => {
     const paths = [...new Set(DISPATCH_SYSTEM_PAGES
-      .filter((page) => page.category === category)
+      .filter((page) => page.id !== 'dashboard' && page.category === category)
       .map((page) => page[pathKey]))];
     const items = paths.flatMap((path) => navItems.filter((item) => item.path === path));
     if (isAdmin && category === 'Administration') {
@@ -117,6 +119,21 @@ export const DashboardLayout: React.FC = () => {
     return { category, items };
   }).filter(({ items }) => items.length > 0);
 
+
+  const renderNavLink = (item: (typeof navItems)[number]) => (
+    <NavLink
+      to={item.path}
+      onClick={() => setMobileMenuOpen(false)}
+      className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
+        isActive
+          ? 'bg-red-600 font-semibold text-white shadow-xs'
+          : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
+      }`}
+    >
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
+      <span className="truncate">{item.label}</span>
+    </NavLink>
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
@@ -210,44 +227,36 @@ export const DashboardLayout: React.FC = () => {
                 <p className="text-xs text-slate-400">No pages currently assigned.</p>
               </div>
             ) : (
-              groupedNavItems.map(({ category, items }, index) => {
-                const expanded = openCategory === category;
-                const panelId = `sidebar-category-${index}`;
-                return (
-                  <section key={category} aria-label={category}>
-                    <h2>
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-controls={panelId}
-                        onClick={() => setOpenCategory((current) => current === category ? null : category)}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-slate-800 hover:text-white"
-                      >
-                        {category}
-                        <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                      </button>
-                    </h2>
-                    <ul id={panelId} hidden={!expanded} className="ml-3 mt-1 space-y-0.5 border-l border-slate-700/70 pl-2">
-                      {items.map((item) => (
-                        <li key={item.path}>
-                          <NavLink
-                            to={item.path}
-                            onClick={() => setMobileMenuOpen(false)}
-                            className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
-                              isActive
-                                ? 'bg-red-600 font-semibold text-white shadow-xs'
-                                : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
-                            }`}
-                          >
-                            <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
-                            <span className="truncate">{item.label}</span>
-                          </NavLink>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })
+              <>
+                {dashboardItem && renderNavLink(dashboardItem)}
+                {groupedNavItems.map(({ category, items }, index) => {
+                  const expanded = openCategory === category;
+                  const panelId = `sidebar-category-${index}`;
+                  return (
+                    <section key={category} aria-label={category}>
+                      <h2>
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-controls={panelId}
+                          onClick={() => setOpenCategory((current) => current === category ? null : category)}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-300 hover:bg-slate-800 hover:text-white"
+                        >
+                          {category}
+                          <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                        </button>
+                      </h2>
+                      <ul id={panelId} hidden={!expanded} className="ml-3 mt-1 space-y-0.5 border-l border-slate-700/70 pl-2">
+                        {items.map((item) => (
+                          <li key={item.path}>
+                            {renderNavLink(item)}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </>
             )}
           </nav>
         </div>

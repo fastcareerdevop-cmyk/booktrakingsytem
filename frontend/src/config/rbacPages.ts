@@ -56,9 +56,18 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     defaultForEmployee: false,
   },
   {
+    id: 'import_excel',
+    name: 'Excel Import Orders',
+    category: 'Dispatch & Tracking',
+    description: 'Upload Excel files to import fresh student orders into the system',
+    employeePath: '/employee/upload-excel',
+    adminPath: '/admin/upload-excel',
+    defaultForEmployee: false,
+  },
+  {
     id: 'barcode_sheet_2',
     name: 'Student Barcode Sheet',
-    category: 'Barcodes & Tracking',
+    category: 'Dispatch & Tracking',
     description: 'View, scan, and print student barcode sheets',
     employeePath: '/employee/barcode-sheet',
     adminPath: '/admin/barcode-sheet',
@@ -66,7 +75,7 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
   {
     id: 'barcode_catalog',
     name: 'Barcode Directory (बारकोड सूची)',
-    category: 'Barcodes & Tracking',
+    category: 'Stock & Inventory',
     description: 'Directory of all books, products, and associated scan barcodes',
     employeePath: '/employee/barcode-catalog',
     adminPath: '/admin/barcode-catalog',
@@ -110,19 +119,10 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
   {
     id: 'tracking',
     name: 'Tracking & Failed Attempts',
-    category: 'Barcodes & Tracking',
+    category: 'History & Records',
     description: 'Track invalid barcode scans, mismatch attempts, and parcel security logs',
     employeePath: '/employee/failed-attempts',
     adminPath: '/admin/failed-attempts',
-    defaultForEmployee: false,
-  },
-  {
-    id: 'import_excel',
-    name: 'Excel Import Orders',
-    category: 'Administration',
-    description: 'Upload Excel files to import fresh student orders into the system',
-    employeePath: '/employee/upload-excel',
-    adminPath: '/admin/upload-excel',
     defaultForEmployee: false,
   },
   {
@@ -144,20 +144,20 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     defaultForEmployee: false,
   },
   {
-    id: 'dispatch_inquiry',
-    name: 'Dispatch Inquiry',
-    category: 'Barcodes & Tracking',
-    description: 'Look up imported student orders and view dispatch details',
-    employeePath: '/employee/dispatch-inquiry',
-    adminPath: '/admin/dispatch-inquiry',
-  },
-  {
     id: 'book_from_center',
     name: 'Book from Center',
-    category: 'Operations',
+    category: 'Dispatch & Tracking',
     description: 'Record and view book dispatches from the center',
     employeePath: '/employee/book-from-center',
     adminPath: '/admin/book-from-center',
+  },
+  {
+    id: 'dispatch_inquiry',
+    name: 'Dispatch Inquiry',
+    category: 'Dispatch & Tracking',
+    description: 'Look up imported student orders and view dispatch details',
+    employeePath: '/employee/dispatch-inquiry',
+    adminPath: '/admin/dispatch-inquiry',
   },
   {
     id: 'damage',
@@ -180,7 +180,7 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
 export const RBAC_CATEGORIES = [
   'Operations',
   'Stock & Inventory',
-  'Barcodes & Tracking',
+  'Dispatch & Tracking',
   'History & Records',
   'Administration',
 ] as const;
