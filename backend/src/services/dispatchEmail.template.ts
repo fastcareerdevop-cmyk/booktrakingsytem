@@ -5,6 +5,14 @@ export interface DispatchEmailDetails {
   consignment: string;
 }
 
+const deliveryNotes = [
+  ["Delivery Times:", "While we're super pumped for you to get your hands on those books (usually 3–7 days), please keep in mind that delivery times might sway a bit due to courier services and some unforeseen circumstances."],
+  ["Handle with Care:", "We know your books are precious cargo for you, hence we've taken extra care in packing them. If you notice any significant damage in the package, it is advisable not to accept it!"],
+  ["Not at address at time of delivery?", "If you cannot accept the parcel by yourself (in case of office hours or living in a hostel or PG), keep informed the concerned person who will receive the parcel on your behalf about delivery. In case it is misplaced or mishandled by them, FAST Education will not be responsible."],
+  ["Book Check:", "Before diving into your study haven, give your books a once-over for any missing pages, blanks, wonky bindings, or any case of mistaken identity (wrong book received, anyone?). If you spot an issue, click a pic, immediately shoot us an email at faststudentcare@gmail.com, and do not use the book until the issue is resolved. Once you've marked it up, it's hard to replace the books!"],
+  ["Lectures Included?", "If your order bundled lectures, your serial key and Google Drive link are either already with you or shared through a separate email. If it's not shown in your inbox, check spam for a mail from fastserialkey@gmail.com."],
+];
+
 export function dispatchEmailText(name: string, trackingId: string, details: DispatchEmailDetails) {
   return `Dear ${name},
 
@@ -19,11 +27,7 @@ Dispatch Details:
 A quick heads-up: Kindly note that the books are picked up by the courier partner on the dispatch date and the status on the courier partner's site may take a day or two to update.
 
 Important Points to Remember:
-1. Delivery Times: While we're super pumped for you to get your hands on those books (usually 3–7 days), please keep in mind that delivery times might sway a bit due to courier services and some unforeseen circumstances.
-2. Handle with Care: We know your books are precious cargo for you, hence we've taken extra care in packing them. If you notice any significant damage in the package, it is advisable not to accept it!
-3. Not at address at time of delivery? If you cannot accept the parcel by yourself (in case of office hours or living in a hostel or PG), keep informed the concerned person who will receive the parcel on your behalf about delivery. In case it is misplaced or mishandled by them, FAST Education will not be responsible.
-4. Book Check: Before diving into your study haven, give your books a once-over for any missing pages, blanks, wonky bindings, or any case of mistaken identity (wrong book received, anyone?). If you spot an issue, click a pic, immediately shoot us an email at faststudentcare@gmail.com, and do not use the book until the issue is resolved. Once you've marked it up, it's hard to replace the books!
-5. Lectures Included? If your order bundled lectures, your serial key and Google Drive link are either already with you or shared through a separate email. If it's not shown in your inbox, check spam for a mail from fastserialkey@gmail.com.
+${deliveryNotes.map(([label, note], index) => `${index + 1}. ${label} ${note}`).join('\n')}
 
 Important Stuff:
 Student Care Hotline: Need help? Reach out at 9584510000 or 9522564050 anytime.
@@ -49,5 +53,107 @@ Unleash your potential with FAST Education!
 Best Regards,
 Delivery Team
 FAST Education
-99 is not enough`;
+99 is not enough
+
+--
+Regards
+FAST Despatch Team
+For any further query about your order mail to fastdeliverytrack@gmail.com / Call 9229335060
+For Technical Support Mail to faststudentcare@gmail.com / Call or WhatsApp 9584510000
+For subject related Queries WhatsApp 9200079000
+Save 9200079000 to Phone Book to get Updates and Notifications`;
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+const blue = '#1155cc';
+const red = '#ff0000';
+const green = '#38761d';
+const paleGray = '#666666';
+
+function link(url: string, label = url, color = red) {
+  return `<a href="${escapeHtml(url)}" style="color:${color};text-decoration:underline;">${escapeHtml(label)}</a>`;
+}
+
+function mailLink(address: string, color = red) {
+  return link(`mailto:${address}`, address, color);
+}
+
+function phoneLink(number: string, color: string) {
+  return link(`tel:+91${number}`, number, color);
+}
+
+function icon(symbol: string) {
+  return `<span style="font-size:28px;line-height:1;vertical-align:baseline;">${symbol}</span>`;
+}
+
+function brandIcon(name: 'whatsapp' | 'youtube') {
+  const label = name === 'whatsapp' ? 'WhatsApp' : 'YouTube';
+  return `<img src="https://stock.coachingfast.in/dispatch-email/${name}.png" alt="${label}" width="26" height="26" style="border:0;vertical-align:baseline;">`;
+}
+
+export function dispatchEmailHtml(name: string, trackingId: string, details: DispatchEmailDetails) {
+  const trackingUrl = details.courierTrackingUrl;
+  const trackingLink = /^https?:\/\/[^\s]+$/i.test(trackingUrl)
+    ? link(trackingUrl, trackingUrl, blue)
+    : escapeHtml(trackingUrl);
+  const notes = deliveryNotes.map(([label, note]) => {
+    const content = escapeHtml(note)
+      .replace('faststudentcare@gmail.com', mailLink('faststudentcare@gmail.com', blue))
+      .replace('check spam for a mail from fastserialkey@gmail.com', `<strong>check spam for a mail from ${mailLink('fastserialkey@gmail.com', blue)}</strong>`);
+    return `<li style="margin:0 0 10px;"><strong>${label}</strong> ${content}</li>`;
+  }).join('');
+
+  return `<!doctype html>
+<html lang="en">
+<body style="margin:0;padding:0;background-color:#fff;">
+<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.28;color:#000;background-color:#fff;text-align:left;">
+  <p style="margin:0 0 20px;">Dear ${escapeHtml(name)},</p>
+  <p style="margin:0 0 17px;">Hope this message finds you in great spirits! ${icon('🌟')} We are thrilled to share that your consignment of <strong>Books of ${escapeHtml(details.consignment)}</strong> is now on the move! Here are some important details you will want to know:</p>
+
+  <p style="margin:0 0 18px;"><strong>Dispatch Details:</strong></p>
+  <ul style="margin:0 0 26px;padding-left:34px;">
+    <li>Tracking Number: ${escapeHtml(trackingId)}</li>
+    <li>Dispatch Date: ${escapeHtml(details.dispatchDate)}</li>
+    <li>Couriered Through: ${escapeHtml(details.courierName)}</li>
+    <li>Track Your Package at: ${trackingLink}</li>
+  </ul>
+
+  <p style="margin:0 0 17px;"><strong>A quick heads-up:</strong> Kindly note that the books are picked up by the courier partner on the dispatch date and the status on the courier partner's site may take a day or two to update.</p>
+  <p style="margin:0 0 17px;"><strong>Important Points to Remember:</strong></p>
+  <ol style="margin:0 0 32px;padding-left:48px;">${notes}</ol>
+
+  <p style="margin:0 0 14px;"><strong>Important Stuff:</strong></p>
+  <div>${icon('📱')} <strong>Student Care Hotline:</strong> Need help? Reach out at 9584510000 or ${phoneLink('9522564050', blue)} anytime.</div>
+  <div style="margin-bottom:16px;">${brandIcon('whatsapp')} <strong>Stay Updated:</strong> Exciting updates are coming your way via WhatsApp broadcast from ${phoneLink('9584510000', green)} or ${phoneLink('9522564050', green)}, so save these numbers in your phone book.</div>
+
+  <p style="margin:0;"><strong>Here to Help You:</strong></p>
+  <div>${icon('📹')} <strong>Tutorial Videos:</strong> Feeling stuck? Check out the FAST Help Videos at ${link('https://tiny.cc/FastHelpVideo')}</div>
+  <div>${icon('🤔')} <strong>Doubt Solving:</strong> Join our TG Group ${link('https://t.me/fastqueries')} or drop an email at ${mailLink('letfastsolve@gmail.com')}</div>
+  <div>${icon('📣')} <strong>Official TG Channel:</strong> Don't miss out! Subscribe to CA SJ's Official TG Channel ${link('https://t.me/SarthakJainCA')}</div>
+  <div style="margin-bottom:21px;">${icon('💬')} <strong>Connect Directly:</strong> Get in touch with CA SJ on WhatsApp at <strong>9200079000</strong>.</div>
+  <div style="margin-bottom:15px;">${icon('🛠️')} <strong>Tech Support:</strong> For any tech hiccups, they've got your back! Call <strong>9229227080</strong>.</div>
+  <div style="margin-bottom:15px;">${brandIcon('youtube')} <strong>Stay in the Loop:</strong> Subscribe to revisions and updates on CA SJ's YouTube Channel at ${link('https://youtube.com/@casj', 'youtube.com/@casj')}</div>
+  <div style="margin-bottom:22px;">${icon('🌐')} Always remember, for lectures and books, stick to the <strong>official FAST website</strong> at ${link('https://elearn.fast.edu.in', 'elearn.fast.edu.in')}</div>
+  <div style="margin-bottom:24px;">${icon('📧')} <strong>Please avoid replying to this email for any queries</strong>. Instead, ping us at ${mailLink('faststudentcare@gmail.com')}.</div>
+
+  <p style="margin:0 0 17px;">Ready to embark on this learning adventure? ${icon('🚀')}</p>
+  <p style="margin:0 0 17px;">Unleash your potential with FAST Education!</p>
+  <p style="margin:0 0 17px;">Best Regards,</p>
+  <div>Delivery Team<br><span style="color:${paleGray};">FAST Education</span><br><span style="color:${red};">99 is not enough</span></div>
+
+  <div style="padding-top:180px;color:${paleGray};line-height:1.45;">
+    --<br><strong style="color:#000;">Regards</strong><br>
+    <strong style="color:${red};font-size:14px;letter-spacing:0.4px;">FAST Despatch Team</strong><br>
+    For any further query about your order mail to ${mailLink('fastdeliverytrack@gmail.com', blue)}/Call to 9229335060<br>
+    For Technical Support Mail to ${mailLink('faststudentcare@gmail.com', blue)}/Call or WhatsApp to <span style="color:${red};">9584510000</span><br>
+    For subject related Queries <span style="color:#000;">WhatsApp</span> to <span style="color:${red};">9200079000</span><br>
+    Save <span style="color:${red};">9200079000</span> to Phone Book to get <span style="color:${red};">Updates and Notifications</span>
+  </div>
+</div>
+</body>
+</html>`;
 }
