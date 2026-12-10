@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -6,7 +6,7 @@ import { ImportHistoryPage } from '../pages/admin/ImportHistoryPage';
 import { BarcodeSheetPage2 } from '../pages/BarcodeSheetPage2';
 import api from '../services/api';
 
-vi.mock('../services/api', () => ({ default: { get: vi.fn() } }));
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ isAdmin: true }) }));
 vi.mock('../context/ToastContext', () => ({
   useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }),
@@ -138,4 +138,21 @@ it('opens the selected upload and uses the same card and table print layouts', a
   } finally {
     open.mockRestore();
   }
+});
+
+it('resends email for a completed card and disables resend when the student has no email', async () => {
+  vi.mocked(api.get).mockResolvedValue({
+    data: { data: [
+      { id: 'email-order', studentName: 'Email Student', email: 'student@example.test', status: 'COMPLETED', items: [] },
+      { id: 'no-email-order', studentName: 'No Email Student', email: null, status: 'COMPLETED', items: [] },
+    ] },
+  });
+  vi.mocked(api.post).mockResolvedValue({ data: { data: { emailDelivery: { sent: true } } } });
+  render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+  const resend = await screen.findByRole('button', { name: 'Resend email to Email Student' });
+  expect(screen.getByRole('button', { name: 'Resend email to No Email Student' })).toBeDisabled();
+  fireEvent.click(resend);
+  expect(resend).toBeDisabled();
+  expect(api.post).toHaveBeenCalledWith('/orders/email-order/resend-dispatch-email');
+  await waitFor(() => expect(resend).toBeEnabled());
 });

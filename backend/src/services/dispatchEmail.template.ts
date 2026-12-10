@@ -5,6 +5,26 @@ export interface DispatchEmailDetails {
   consignment: string;
 }
 
+export function buildDispatchEmailDetails(
+  order: { dispatchDate?: string; courierName?: string; courierTrackingUrl?: string; createdAt: Date },
+  items: Array<{ productName?: string; bookName: string }>,
+  uploadedAt = order.createdAt,
+): DispatchEmailDetails {
+  const dispatchDate = order.dispatchDate
+    ? order.dispatchDate.split('-').reverse().map((part, index) => index === 2 ? part.slice(-2) : part).join('-')
+    : new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit',
+    }).format(uploadedAt).replace(/\//g, '-');
+  const consignment = [...new Set(items.map((item) => item.productName || item.bookName).filter(Boolean))].join(', ');
+
+  return {
+    dispatchDate,
+    courierName: order.courierName || '—',
+    courierTrackingUrl: order.courierTrackingUrl || '—',
+    consignment: consignment || 'your order',
+  };
+}
+
 const deliveryNotes = [
   ["Delivery Times:", "While we're super pumped for you to get your hands on those books (usually 3–7 days), please keep in mind that delivery times might sway a bit due to courier services and some unforeseen circumstances."],
   ["Handle with Care:", "We know your books are precious cargo for you, hence we've taken extra care in packing them. If you notice any significant damage in the package, it is advisable not to accept it!"],

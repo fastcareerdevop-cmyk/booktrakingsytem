@@ -5,6 +5,7 @@ import { ImportBatch, Order, BookStock, ProductCatalog } from '../models';
 import { normalizeBookCode, normalizeTrackingId, normalizeMobileNumber, normalizeEmail, resolveCourierTracking } from '../utils/normalize';
 import { logAudit } from '../utils/audit';
 import { sendOrderEmail } from './email.service';
+import { buildDispatchEmailDetails } from './dispatchEmail.template';
 import { sendOrderWhatsAppMessage } from './whatsapp.service';
 
 export interface ParsedRowData {
@@ -869,13 +870,6 @@ export async function confirmImport(
       dispatchedQuantity: item.dispatchedQuantity,
     }));
 
-    const dispatchDate = order.dispatchDate
-      ? order.dispatchDate.split('-').reverse().map((part, index) => index === 2 ? part.slice(-2) : part).join('-')
-      : new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit',
-      }).format(batch.uploadedAt).replace(/\//g, '-');
-    const consignment = [...new Set(items.map((item) => item.productName || item.bookName).filter(Boolean))].join(', ');
-
     const [emailOutcome, whatsappOutcome] = await Promise.all([
       (async () => {
         try {
@@ -887,12 +881,7 @@ export async function confirmImport(
               orderCode: order.orderCode,
             },
             items,
-            {
-              dispatchDate,
-              courierName: order.courierName || '—',
-              courierTrackingUrl: order.courierTrackingUrl || '—',
-              consignment: consignment || 'your order',
-            },
+            buildDispatchEmailDetails(order, items, batch.uploadedAt),
           );
           if (!delivery.sent) {
             const reason = 'reason' in delivery ? delivery.reason : 'UNKNOWN';
