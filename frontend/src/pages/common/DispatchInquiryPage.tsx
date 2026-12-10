@@ -13,7 +13,7 @@ type InquiryOrder = Pick<Order, 'id' | 'orderCode' | 'productCode' | 'studentNam
   items: Pick<OrderItem, 'id' | 'productCode' | 'productName' | 'bookCode' | 'bookName' | 'requiredQuantity' | 'dispatchedQuantity'>[];
 };
 
-type Criteria = { mobile?: string; name?: string; email?: string; fromDate?: string; toDate?: string };
+type Criteria = { mobile?: string; name?: string; email?: string; trackingId?: string; fromDate?: string; toDate?: string };
 type Results = { orders: InquiryOrder[]; total: number; page: number; limit: number };
 
 const statusLabels = { PENDING: 'Pending', PARTIALLY_DISPATCHED: 'Partially dispatched', COMPLETED: 'Completed' };
@@ -21,8 +21,9 @@ const fields = [
   { key: 'mobile', label: 'Mobile number', type: 'tel', maxLength: 30, autoComplete: 'tel' },
   { key: 'name', label: 'Student name', type: 'text', maxLength: 160, autoComplete: 'name' },
   { key: 'email', label: 'Email address', type: 'email', maxLength: 254, autoComplete: 'email' },
+  { key: 'trackingId', label: 'Tracking ID', type: 'text', maxLength: 128, autoComplete: 'off' },
 ] as const;
-const initialValues = { mobile: '', name: '', email: '', fromDate: '', toDate: '' };
+const initialValues = { mobile: '', name: '', email: '', trackingId: '', fromDate: '', toDate: '' };
 const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500';
 const secondaryButton = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50';
 
@@ -138,11 +139,12 @@ export function DispatchInquiryPage() {
       mobile: values.mobile.trim() || undefined,
       name: values.name.trim() || undefined,
       email: values.email.trim() || undefined,
+      trackingId: values.trackingId.trim() || undefined,
       fromDate: values.fromDate || undefined,
       toDate: values.toDate || undefined,
     };
     if (!Object.values(filters).some(Boolean)) {
-      setError('Enter a student name, mobile number, email address, or date.');
+      setError('Enter a student name, mobile number, email address, tracking ID, or date.');
       return;
     }
     if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
@@ -158,7 +160,7 @@ export function DispatchInquiryPage() {
       <h1 className="text-2xl font-bold text-slate-900">Dispatch Inquiry</h1>
       <form onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-5">
         <fieldset disabled={loading} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {fields.map(({ key, label, ...props }) => (
               <label key={key} className="text-sm font-medium text-slate-700">
                 {label}

@@ -6,7 +6,7 @@ import { sendOrderEmail } from './email.service';
 import { buildDispatchEmailDetails } from './dispatchEmail.template';
 import { sendOrderWhatsAppMessage } from './whatsapp.service';
 import { verifySecurityPin } from './security.service';
-import { resolveCourierTracking, normalizeBookCode } from '../utils/normalize';
+import { resolveCourierTracking, normalizeBookCode, normalizeTrackingId } from '../utils/normalize';
 
 export type ItemStatus = 'PENDING' | 'PARTIALLY_DISPATCHED' | 'COMPLETED';
 export type OrderStatus = 'PENDING' | 'PARTIALLY_DISPATCHED' | 'COMPLETED';
@@ -34,9 +34,9 @@ function inquiryMobilePattern(mobile: string) {
 }
 
 export async function searchDispatchInquiry(criteria: {
-  name?: string; mobile?: string; email?: string; fromDate?: string; toDate?: string; page: number;
+  name?: string; mobile?: string; email?: string; trackingId?: string; fromDate?: string; toDate?: string; page: number;
 }) {
-  const { name, mobile, email, fromDate, toDate, page } = criteria;
+  const { name, mobile, email, trackingId, fromDate, toDate, page } = criteria;
   const limit = 10;
   const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const { startDate, endDate } = parseDateFilter('custom', fromDate || toDate, toDate || fromDate);
@@ -54,6 +54,7 @@ export async function searchDispatchInquiry(criteria: {
     ...(name ? { studentName: new RegExp(name.split(/\s+/).map(literal).join('\\s+'), 'i') } : {}),
     ...(mobile ? { mobileNumber: inquiryMobilePattern(mobile) } : {}),
     ...(email ? { email: email.toLowerCase() } : {}),
+    ...(trackingId ? { trackingId: normalizeTrackingId(trackingId) } : {}),
   };
 
   const [orders, total] = await Promise.all([
