@@ -83,6 +83,9 @@ export const BarcodeSheetPage2: React.FC = () => {
   return <StudentBarcodeSheet key={batchId} batchId={batchId} />;
 };
 
+// The bulk delete endpoint accepts up to 500 IDs per request.
+const BULK_DELETE_LIMIT = 500;
+
 const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) => {
   const { success, error, warning } = useToast();
   const { isAdmin } = useAuth();
@@ -243,8 +246,8 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
 
   const toggleAllVisibleOrders = () => {
     const visibleIds = filteredOrders.map((order) => order.id);
-    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.has(id));
     setSelectedOrderIds((current) => {
+      const allSelected = visibleIds.every((id) => current.has(id));
       const updated = new Set(current);
       visibleIds.forEach((id) => (allSelected ? updated.delete(id) : updated.add(id)));
       return updated;
@@ -259,14 +262,26 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
     if (!confirmed) return;
 
     setIsDeletingOrders(true);
+    let processed = 0;
+    let deleted = 0;
     try {
-      const res = await api.delete('/orders/bulk-delete', { data: { orderIds } });
-      success(res.data?.message || `${orderIds.length} order(s) deleted`);
-      setSelectedOrderIds(new Set());
-      await fetchOrders(search);
+      for (let start = 0; start < orderIds.length; start += BULK_DELETE_LIMIT) {
+        const batch = orderIds.slice(start, start + BULK_DELETE_LIMIT);
+        const res = await api.delete('/orders/bulk-delete', { data: { orderIds: batch } });
+        processed += batch.length;
+        deleted += res.data.data.ordersRemoved;
+        setSelectedOrderIds((current) => {
+          const remaining = new Set(current);
+          batch.forEach((id) => remaining.delete(id));
+          return remaining;
+        });
+      }
+      success(`${deleted} selected order(s) deleted.`);
     } catch (err: any) {
-      error(err.response?.data?.message || 'Selected orders delete nahi ho paye');
+      const message = err.response?.data?.message || 'Selected orders delete nahi ho paye';
+      error(processed ? `${deleted} order(s) deleted before an error. ${message}` : message);
     } finally {
+      if (processed) await fetchOrders(search);
       setIsDeletingOrders(false);
     }
   };
@@ -1289,6 +1304,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
     if (statusFilter === 'COMPLETED') return order.status === 'COMPLETED';
     return true;
   });
+  const allVisibleOrdersSelected = filteredOrders.length > 0 && filteredOrders.every((order) => selectedOrderIds.has(order.id));
   const pendingOrdersCount = matchingOrders.filter((order) => order.status !== 'COMPLETED').length;
   const completedOrdersCount = matchingOrders.length - pendingOrdersCount;
 
@@ -1618,8 +1634,18 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
           {isAdmin && (
             <button
               type="button"
+              onClick={toggleAllVisibleOrders}
+              disabled={loading || filteredOrders.length === 0 || isDeletingOrders || isManualDispatching}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {allVisibleOrdersSelected ? 'Deselect All' : `Select All (${filteredOrders.length})`}
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
               onClick={handleDeleteSelectedOrders}
-              disabled={selectedOrderIds.size === 0 || isDeletingOrders}
+              disabled={loading || selectedOrderIds.size === 0 || isDeletingOrders || isManualDispatching}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
               title="Permanently delete selected orders"
             >
@@ -1665,7 +1691,8 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                       <th className="no-print py-3 px-2 text-center">
                         <input
                           type="checkbox"
-                          checked={filteredOrders.length > 0 && filteredOrders.every((order) => selectedOrderIds.has(order.id))}
+                          checked={allVisibleOrdersSelected}
+                          disabled={isDeletingOrders}
                           onChange={toggleAllVisibleOrders}
                           aria-label="Select all visible orders"
                         />
@@ -1708,6 +1735,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.has(order.id)}
+                            disabled={isDeletingOrders}
                             onChange={() => toggleOrderSelection(order.id)}
                             aria-label={`Select order for ${order.studentName}`}
                           />
@@ -1888,6 +1916,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                           <input
                             type="checkbox"
                             checked={selectedOrderIds.has(order.id)}
+                            disabled={isDeletingOrders}
                             onChange={() => toggleOrderSelection(order.id)}
                             aria-label={`Select order for ${order.studentName}`}
                           />

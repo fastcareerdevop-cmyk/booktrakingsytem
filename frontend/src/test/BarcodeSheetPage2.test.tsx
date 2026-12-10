@@ -6,7 +6,7 @@ import { ImportHistoryPage } from '../pages/admin/ImportHistoryPage';
 import { BarcodeSheetPage2 } from '../pages/BarcodeSheetPage2';
 import api from '../services/api';
 
-vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('../services/api', () => ({ default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ isAdmin: true }) }));
 vi.mock('../context/ToastContext', () => ({
   useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }),
@@ -156,3 +156,64 @@ it('resends email for a completed card and disables resend when the student has 
   expect(api.post).toHaveBeenCalledWith('/orders/email-order/resend-dispatch-email');
   await waitFor(() => expect(resend).toBeEnabled());
 });
+
+it('selects all filtered cards and deletes only confirmed selected IDs', async () => {
+  const rows = [
+    { id: 'retain', studentName: 'Pending Student', status: 'PENDING', items: [] },
+    { id: 'delete', studentName: 'Completed Student', status: 'COMPLETED', items: [] },
+  ];
+  vi.mocked(api.get).mockResolvedValue({ data: { data: rows } });
+  vi.mocked(api.delete).mockResolvedValue({ data: { data: { ordersRemoved: 1 } } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+  try {
+    render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Completed (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select All (1)' }));
+    for (const checkbox of screen.getAllByRole('checkbox', { name: 'Select order for Completed Student' })) {
+      expect(checkbox).toBeChecked();
+    }
+    expect(screen.getByRole('button', { name: 'Deselect All' })).toBeInTheDocument();
+    const deleteSelected = screen.getByRole('button', { name: 'Delete Selected (1)' });
+    fireEvent.click(deleteSelected);
+    expect(api.delete).not.toHaveBeenCalled();
+
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [rows[0]] } });
+    fireEvent.click(deleteSelected);
+    expect(api.delete).toHaveBeenCalledWith('/orders/bulk-delete', { data: { orderIds: ['delete'] } });
+    await screen.findByRole('button', { name: 'Completed (0)' });
+    expect(screen.queryByRole('heading', { name: 'Completed Student' })).not.toBeInTheDocument();
+  } finally {
+    confirm.mockRestore();
+    vi.mocked(api.delete).mockClear();
+  }
+});
+
+it('deletes selections larger than the endpoint request limit in multiple requests', async () => {
+  const orders = Array.from({ length: 501 }, (_, index) => ({
+    id: `bulk-${index}`, studentName: `Bulk Student ${index}`, status: 'COMPLETED', items: [],
+  }));
+  vi.mocked(api.get).mockResolvedValue({ data: { data: orders } });
+  vi.mocked(api.delete)
+    .mockResolvedValueOnce({ data: { data: { ordersRemoved: 500 } } })
+    .mockResolvedValueOnce({ data: { data: { ordersRemoved: 1 } } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+  try {
+    const { container } = render(<MemoryRouter><BarcodeSheetPage2 /></MemoryRouter>);
+    const filterButtons = () => Array.from(container.querySelectorAll('form button'));
+    const button = (label: string) => filterButtons().find((item) => item.textContent?.trim() === label)!;
+    await waitFor(() => expect(button('Select All (501)')).toBeEnabled());
+    fireEvent.click(button('Select All (501)'));
+    vi.mocked(api.get).mockResolvedValue({ data: { data: [] } });
+    fireEvent.click(button('Delete Selected (501)'));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2));
+    expect(api.delete).toHaveBeenNthCalledWith(1, '/orders/bulk-delete', {
+      data: { orderIds: orders.slice(0, 500).map((order) => order.id) },
+    });
+    expect(api.delete).toHaveBeenNthCalledWith(2, '/orders/bulk-delete', { data: { orderIds: ['bulk-500'] } });
+    await screen.findByRole('button', { name: 'All Orders (0)' });
+  } finally {
+    confirm.mockRestore();
+  }
+}, 30_000);
