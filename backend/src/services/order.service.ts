@@ -32,11 +32,24 @@ function inquiryMobilePattern(mobile: string) {
   return new RegExp(`^\\+?${separator}${prefix}${digits.split('').join(separator)}${separator}$`);
 }
 
-export async function searchDispatchInquiry(criteria: { name?: string; mobile?: string; email?: string; page: number }) {
-  const { name, mobile, email, page } = criteria;
+export async function searchDispatchInquiry(criteria: {
+  name?: string; mobile?: string; email?: string; fromDate?: string; toDate?: string; page: number;
+}) {
+  const { name, mobile, email, fromDate, toDate, page } = criteria;
   const limit = 10;
   const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const { startDate, endDate } = parseDateFilter('custom', fromDate || toDate, toDate || fromDate);
+  const dateFilter = fromDate || toDate ? {
+    $or: [
+      { dispatchDate: { ...(fromDate && { $gte: fromDate }), ...(toDate && { $lte: toDate }), $nin: [null, ''] } },
+      {
+        dispatchDate: { $in: [null, ''] },
+        createdAt: { ...(fromDate && { $gte: startDate }), ...(toDate && { $lte: endDate }) },
+      },
+    ],
+  } : {};
   const filter = {
+    ...dateFilter,
     ...(name ? { studentName: new RegExp(name.split(/\s+/).map(literal).join('\\s+'), 'i') } : {}),
     ...(mobile ? { mobileNumber: inquiryMobilePattern(mobile) } : {}),
     ...(email ? { email: email.toLowerCase() } : {}),
