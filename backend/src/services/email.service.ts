@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { ENV } from '../config/env';
-import { dispatchEmailText, type DispatchEmailDetails } from './dispatchEmail.template';
+import { dispatchEmailHtml, dispatchEmailText, type DispatchEmailDetails } from './dispatchEmail.template';
 
 // ─── Resend HTTP REST API client (Port 443 — bypasses all Render SMTP port blocks) ───
 const resendClient = ENV.RESEND_API_KEY ? new Resend(ENV.RESEND_API_KEY) : null;
@@ -91,6 +91,7 @@ export async function sendOrderEmail(
       to: student.email,
       subject: `Your FAST Education books have been dispatched - ${student.trackingId}`,
       text: dispatchEmailText(student.name, student.trackingId, dispatch),
+      html: dispatchEmailHtml(student.name, student.trackingId, dispatch),
     });
   }
 

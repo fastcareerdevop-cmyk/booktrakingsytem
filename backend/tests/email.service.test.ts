@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { dispatchEmailHtml } from '../src/services/dispatchEmail.template';
 import { sendOrderEmail } from '../src/services/email.service';
 
 const { sendMail, sendViaResend } = vi.hoisted(() => ({
@@ -41,6 +42,22 @@ describe('Dispatch emails via Resend', () => {
     expect(message.text).toContain('Couriered Through: DTDC');
     expect(message.text).toContain('Track Your Package at: https://www.dtdc.in/track/test');
     expect(message.text).toContain('CA Final AFM Exam Oriented Existing Batch');
+    expect(message.html).toContain('<strong>Dispatch Details:</strong>');
+    expect(message.html).toContain('href="https://www.dtdc.in/track/test"');
+    expect(message.html).toContain('FAST Despatch Team');
+    expect(message.html).toContain('/dispatch-email/whatsapp.png');
+  });
+
+  it('escapes Excel values and only links HTTP or HTTPS tracking URLs', () => {
+    const html = dispatchEmailHtml('<Student>', 'ID&1', {
+      consignment: '<Course>', dispatchDate: '08-12-26',
+      courierName: 'A & B', courierTrackingUrl: 'javascript:alert(1)',
+    });
+    expect(html).toContain('Dear &lt;Student&gt;,');
+    expect(html).toContain('Tracking Number: ID&amp;1');
+    expect(html).toContain('Books of &lt;Course&gt;');
+    expect(html).toContain('Couriered Through: A &amp; B');
+    expect(html).not.toContain('href="javascript:');
   });
 
   it('reports a sender-domain verification error and does not retry via SMTP', async () => {
