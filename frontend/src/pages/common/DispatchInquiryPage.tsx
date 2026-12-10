@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Search } from 'lucide-react';
+import { Mail, MessageSquare, Search } from 'lucide-react';
 import api from '../../services/api';
 import type { Order, OrderItem } from '../../types';
 
 type InquiryOrder = Pick<Order, 'id' | 'orderCode' | 'productCode' | 'studentName' | 'mobileNumber' | 'email' |
-  'emailSentAt' | 'whatsappSentAt' | 'trackingId' | 'weight' | 'status' | 'createdAt' | 'updatedAt' | 'importBatch'> & {
+  'emailSentAt' | 'whatsappSentAt' | 'trackingId' | 'weight' | 'status' | 'createdAt'> & {
   address?: string;
   city?: string;
   dispatchDate?: string;
@@ -16,7 +16,17 @@ type InquiryOrder = Pick<Order, 'id' | 'orderCode' | 'productCode' | 'studentNam
 type Criteria = { mobile?: string; name?: string; email?: string; trackingId?: string; fromDate?: string; toDate?: string };
 type Results = { orders: InquiryOrder[]; total: number; page: number; limit: number };
 
-const statusLabels = { PENDING: 'Pending', PARTIALLY_DISPATCHED: 'Partially dispatched', COMPLETED: 'Completed' };
+const orderStatuses = {
+  PENDING: { label: 'Pending', color: 'bg-yellow-100 text-yellow-900' },
+  PARTIALLY_DISPATCHED: { label: 'Partially dispatched', color: 'bg-blue-100 text-blue-800' },
+  COMPLETED: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800' },
+};
+const resendActions = {
+  email: { label: 'Resend Email', endpoint: 'resend-dispatch-email', provider: 'Resend', Icon: Mail },
+  whatsapp: { label: 'Resend WhatsApp', endpoint: 'retry-whatsapp', provider: 'Teleobi', Icon: MessageSquare },
+} as const;
+type ResendChannel = keyof typeof resendActions;
+type Delivery = { sent: boolean; reason?: string };
 const fields = [
   { key: 'mobile', label: 'Mobile number', type: 'tel', maxLength: 30, autoComplete: 'tel' },
   { key: 'name', label: 'Student name', type: 'text', maxLength: 160, autoComplete: 'name' },
@@ -32,6 +42,36 @@ function dateTime(value?: string | null) {
 }
 
 function OrderResult({ order }: { order: InquiryOrder }) {
+  const [sending, setSending] = useState<ResendChannel>();
+  const [feedback, setFeedback] = useState<{ success: boolean; message: string }>();
+  const [emailSentAt, setEmailSentAt] = useState(order.emailSentAt);
+  const [whatsappSentAt, setWhatsappSentAt] = useState(order.whatsappSentAt);
+  const status = orderStatuses[order.status];
+
+  async function resend(channel: ResendChannel) {
+    if (sending) return;
+    const action = resendActions[channel];
+    setSending(channel);
+    setFeedback(undefined);
+    try {
+      const { data } = await api.post<{ data: {
+        emailDelivery?: Delivery; whatsappDelivery?: Delivery; emailSentAt?: string | null; whatsappSentAt?: string | null;
+      } }>(`/orders/${encodeURIComponent(order.id)}/${action.endpoint}`);
+      const result = data.data;
+      const delivery = channel === 'email' ? result.emailDelivery : result.whatsappDelivery;
+      if (channel === 'email') setEmailSentAt(result.emailSentAt);
+      else setWhatsappSentAt(result.whatsappSentAt);
+      setFeedback(delivery?.sent
+        ? { success: true, message: `${action.provider} accepted the notification.` }
+        : { success: false, message: delivery?.reason || 'Notification could not be sent.' });
+    } catch (error) {
+      const response = (error as { response?: { data?: { message?: string } } }).response;
+      setFeedback({ success: false, message: response?.data?.message || 'Notification could not be sent.' });
+    } finally {
+      setSending(undefined);
+    }
+  }
+
   const trackingUrl = order.courierTrackingUrl;
   const details = [
     ['Order code', order.orderCode],
@@ -39,27 +79,42 @@ function OrderResult({ order }: { order: InquiryOrder }) {
     ['Mobile number', order.mobileNumber],
     ['Email address', order.email],
     ['Courier', order.courierName],
-    ['Dispatch date', order.dispatchDate?.split('-').reverse().join('-')],
+    ['Dispatch date', order.dispatchDate
+      ? order.dispatchDate.split('-').reverse().join('-')
+      : order.createdAt ? `${new Date(order.createdAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })} (order date)` : '—'],
     ['Weight', order.weight],
     ['City', order.city],
     ['Product code', order.productCode],
-    ['Excel file', order.importBatch?.originalFileName],
-    ['Excel upload date', dateTime(order.importBatch?.uploadedAt)],
-    ['Order created', dateTime(order.createdAt)],
-    ['Last updated', dateTime(order.updatedAt)],
-    ['Email sent', dateTime(order.emailSentAt)],
-    ['WhatsApp sent', dateTime(order.whatsappSentAt)],
+    ['Email sent', dateTime(emailSentAt)],
+    ['WhatsApp sent', dateTime(whatsappSentAt)],
   ];
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
         <h2 className="break-words text-lg font-semibold text-slate-900">{order.studentName}</h2>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-          {statusLabels[order.status]}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.color}`}>{status.label}</span>
+          {(['whatsapp', 'email'] as const).map((channel) => {
+            const { Icon, label } = resendActions[channel];
+            const recipient = channel === 'email' ? order.email : order.mobileNumber;
+            return (
+              <button key={channel} type="button" onClick={() => void resend(channel)}
+                disabled={!recipient || Boolean(sending)}
+                title={recipient ? label : channel === 'email' ? 'No email address saved' : 'No mobile number saved'}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${
+                  channel === 'whatsapp' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-sky-700 hover:bg-sky-800'
+                }`}>
+                <Icon size={13} aria-hidden="true" />
+                {sending === channel ? 'Sending…' : label}
+              </button>
+            );
+          })}
+        </div>
       </header>
-      <dl className="grid gap-x-6 gap-y-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      {feedback && <p role={feedback.success ? 'status' : 'alert'}
+        className={`px-4 pt-2 text-xs ${feedback.success ? 'text-emerald-700' : 'text-red-700'}`}>{feedback.message}</p>}
+      <dl className="grid gap-x-4 gap-y-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         {details.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="font-medium text-slate-500">{label}</dt>
@@ -79,8 +134,8 @@ function OrderResult({ order }: { order: InquiryOrder }) {
           <dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-900">{order.address || '—'}</dd>
         </div>
       </dl>
-      <div className="border-t border-slate-200 px-5 py-4">
-        <h3 className="mb-3 text-sm font-semibold text-slate-900">Books and products</h3>
+      <div className="border-t border-slate-200 px-4 py-3">
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Books and products</h3>
         {order.items.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-700">

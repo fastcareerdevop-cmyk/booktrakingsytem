@@ -27,7 +27,7 @@ router.delete('/clear-all', requireRole('ADMIN'), orderController.clearAllOrders
 router.delete('/bulk-delete', requireRole('ADMIN'), orderController.deleteOrders);
 
 router.post('/:id/mark-email-sent', requireRole('ADMIN', 'EMPLOYEE'), orderController.markOrderEmailSent);
-router.post('/:id/resend-dispatch-email', requirePagePermission('barcode_sheet_2'), orderController.resendDispatchEmail);
+router.post('/:id/resend-dispatch-email', requirePagePermission('barcode_sheet_2', 'dispatch_inquiry'), orderController.resendDispatchEmail);
 router.post('/:id/retry-whatsapp', requireRole('ADMIN', 'EMPLOYEE'), orderController.retryOrderWhatsApp);
 router.post('/:id/cancel-dispatch', requireRole('ADMIN', 'EMPLOYEE'), orderController.cancelOrderDispatch);
 
