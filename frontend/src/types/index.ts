@@ -19,7 +19,7 @@ export interface User {
 export interface RbacPageItem {
   id: string;
   name: string;
-  category: 'Operations' | 'Stock & Inventory' | 'Barcodes & Tracking' | 'History & Records' | 'Administration';
+  category: 'Operations' | 'Stock & Inventory' | 'Dispatch & Tracking' | 'History & Records' | 'Administration';
   description: string;
   employeePath: string;
   adminPath: string;
