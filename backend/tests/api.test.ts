@@ -91,6 +91,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       city: 'Indore',
       address: 'Example address',
       dispatchDate: '2026-12-10',
+      createdAt: new Date('2026-12-08T18:30:00.000Z'),
       importBatchId: new mongoose.Types.ObjectId(),
       items: [{ bookCode: 'INQUIRY-BOOK', bookName: 'Inquiry Book', requiredQuantity: 2, dispatchedQuantity: 1 }],
     });
@@ -114,6 +115,23 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
           items: [expect.objectContaining({ bookName: 'Inquiry Book', requiredQuantity: 2, dispatchedQuantity: 1 })],
         }));
       }
+      const onDispatchDate = await request(app).post(url).set('Authorization', adminAuth)
+        .send({ fromDate: '2026-12-10', toDate: '2026-12-10' });
+      expect(onDispatchDate.status).toBe(200);
+      expect(onDispatchDate.body.data.orders).toContainEqual(expect.objectContaining({ id: order.id }));
+
+      const beforeDispatch = await request(app).post(url).set('Authorization', adminAuth)
+        .send({ email: order.email, toDate: '2026-12-09' });
+      expect(beforeDispatch.body.data.total).toBe(0);
+
+      await Order.updateOne({ _id: order._id }, { $unset: { dispatchDate: 1 } });
+      const onCreatedDate = await request(app).post(url).set('Authorization', adminAuth)
+        .send({ email: order.email, fromDate: '2026-12-09', toDate: '2026-12-09' });
+      expect(onCreatedDate.body.data.total).toBe(1);
+
+      const invalidDates = await request(app).post(url).set('Authorization', adminAuth)
+        .send({ fromDate: '2026-12-10', toDate: '2026-12-09' });
+      expect(invalidDates.status).toBe(400);
       const empty = await request(app).post(url).set('Authorization', adminAuth).send({});
       expect(empty.status).toBe(400);
       const mismatch = await request(app).post(url).set('Authorization', adminAuth)

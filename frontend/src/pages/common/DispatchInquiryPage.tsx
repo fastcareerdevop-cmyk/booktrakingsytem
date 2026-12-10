@@ -13,7 +13,7 @@ type InquiryOrder = Pick<Order, 'id' | 'orderCode' | 'productCode' | 'studentNam
   items: Pick<OrderItem, 'id' | 'productCode' | 'productName' | 'bookCode' | 'bookName' | 'requiredQuantity' | 'dispatchedQuantity'>[];
 };
 
-type Criteria = { mobile?: string; name?: string; email?: string };
+type Criteria = { mobile?: string; name?: string; email?: string; fromDate?: string; toDate?: string };
 type Results = { orders: InquiryOrder[]; total: number; page: number; limit: number };
 
 const statusLabels = { PENDING: 'Pending', PARTIALLY_DISPATCHED: 'Partially dispatched', COMPLETED: 'Completed' };
@@ -22,7 +22,7 @@ const fields = [
   { key: 'name', label: 'Student name', type: 'text', maxLength: 160, autoComplete: 'name' },
   { key: 'email', label: 'Email address', type: 'email', maxLength: 254, autoComplete: 'email' },
 ] as const;
-const initialValues = { mobile: '', name: '', email: '' };
+const initialValues = { mobile: '', name: '', email: '', fromDate: '', toDate: '' };
 const inputClass = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500';
 const secondaryButton = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-50';
 
@@ -138,9 +138,15 @@ export function DispatchInquiryPage() {
       mobile: values.mobile.trim() || undefined,
       name: values.name.trim() || undefined,
       email: values.email.trim() || undefined,
+      fromDate: values.fromDate || undefined,
+      toDate: values.toDate || undefined,
     };
-    if (!filters.mobile && !filters.name && !filters.email) {
-      setError('Enter a student name, mobile number, or email address.');
+    if (!Object.values(filters).some(Boolean)) {
+      setError('Enter a student name, mobile number, email address, or date.');
+      return;
+    }
+    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+      setError('From date must be on or before To date.');
       return;
     }
     setResults(undefined);
@@ -160,6 +166,21 @@ export function DispatchInquiryPage() {
                   onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} />
               </label>
             ))}
+          </div>
+          <div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {(['fromDate', 'toDate'] as const).map((key) => (
+                <label key={key} className="text-sm font-medium text-slate-700">
+                  {key === 'fromDate' ? 'From date' : 'To date'}
+                  <input type="date" className={inputClass} value={values[key]}
+                    aria-describedby="dispatch-inquiry-date-help"
+                    onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} />
+                </label>
+              ))}
+            </div>
+            <p id="dispatch-inquiry-date-help" className="mt-2 text-xs text-slate-600">
+              Uses dispatch date, or order creation date (IST) when dispatch date is blank.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">

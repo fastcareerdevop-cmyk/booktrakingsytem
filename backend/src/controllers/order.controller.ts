@@ -9,9 +9,13 @@ const dispatchInquiryInput = z.object({
   mobile: z.string().trim().max(30).regex(/^\+?[\d ()-]+$/)
     .refine((value) => /^\d{7,15}$/.test(value.replace(/\D/g, '')), 'Enter a valid mobile number.').optional(),
   email: z.string().trim().max(254).email().optional(),
+  fromDate: z.string().date().optional(),
+  toDate: z.string().date().optional(),
   page: z.number().int().min(1).max(100000).default(1),
-}).refine(({ name, mobile, email }) => Boolean(name || mobile || email), {
-  message: 'Enter a student name, mobile number, or email address.',
+}).refine(({ name, mobile, email, fromDate, toDate }) => Boolean(name || mobile || email || fromDate || toDate), {
+  message: 'Enter a student name, mobile number, email address, or date.',
+}).refine(({ fromDate, toDate }) => !fromDate || !toDate || fromDate <= toDate, {
+  message: 'From date must be on or before To date.',
 });
 
 export async function searchDispatchInquiry(req: AuthenticatedRequest, res: Response, next: NextFunction) {

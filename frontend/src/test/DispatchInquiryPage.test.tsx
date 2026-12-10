@@ -21,10 +21,13 @@ it('searches by student email and shows the saved tracking and book details', as
 
   render(<DispatchInquiryPage />);
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'student@example.test' } });
+  fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-12-10' } });
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   expect(await screen.findByText('TRACK-123')).toBeInTheDocument();
   expect(api.post).toHaveBeenCalledWith('/orders/dispatch-inquiry', {
-    email: 'student@example.test', mobile: undefined, name: undefined, page: 1,
+    email: 'student@example.test', mobile: undefined, name: undefined,
+    fromDate: '2026-12-01', toDate: '2026-12-10', page: 1,
   });
   expect(screen.getByText('Example address')).toBeInTheDocument();
   expect(screen.getByText('Practice Book')).toBeInTheDocument();
@@ -32,4 +35,6 @@ it('searches by student email and shows the saved tracking and book details', as
 
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(screen.queryByText('TRACK-123')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('From date')).toHaveValue('');
+  expect(screen.getByLabelText('To date')).toHaveValue('');
 });
