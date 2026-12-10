@@ -11,7 +11,9 @@ it('searches by student email and shows the saved tracking and book details', as
       id: 'test-order',
       studentName: 'Inquiry Student',
       email: 'student@example.test',
-      status: 'PENDING',
+      mobileNumber: '9876543210',
+      createdAt: '2026-10-29T18:30:00Z',
+      status: 'COMPLETED',
       trackingId: 'TRACK-123',
       courierTrackingUrl: 'https://example.test/track',
       address: 'Example address',
@@ -32,6 +34,24 @@ it('searches by student email and shows the saved tracking and book details', as
   expect(screen.getByText('Example address')).toBeInTheDocument();
   expect(screen.getByText('Practice Book')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'https://example.test/track' })).toHaveAttribute('href', 'https://example.test/track');
+
+  expect(screen.getByText('Completed')).toHaveClass('bg-emerald-100');
+  expect(screen.getByText('30/10/2026 (order date)')).toBeInTheDocument();
+  for (const label of ['Excel file', 'Excel upload date', 'Order created', 'Last updated']) {
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  }
+
+  vi.mocked(api.post).mockResolvedValueOnce({
+    data: { data: { emailDelivery: { sent: true }, emailSentAt: '2026-12-10T12:00:00Z' } },
+  }).mockResolvedValueOnce({
+    data: { data: { whatsappDelivery: { sent: true }, whatsappSentAt: '2026-12-10T12:10:00Z' } },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Resend Email' }));
+  expect(await screen.findByText('Resend accepted the notification.')).toBeInTheDocument();
+  expect(api.post).toHaveBeenLastCalledWith('/orders/test-order/resend-dispatch-email');
+  fireEvent.click(screen.getByRole('button', { name: 'Resend WhatsApp' }));
+  expect(await screen.findByText('Teleobi accepted the notification.')).toBeInTheDocument();
+  expect(api.post).toHaveBeenLastCalledWith('/orders/test-order/retry-whatsapp');
 
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(screen.queryByText('TRACK-123')).not.toBeInTheDocument();

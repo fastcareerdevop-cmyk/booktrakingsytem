@@ -252,6 +252,18 @@ describe('RBAC (Role-Based Access Control) Integration Tests', () => {
       const otherAdminPage = await request(app).get('/api/rbac/employees').set('Authorization', employeeAuth);
       expect(otherAdminPage.status).toBe(403);
 
+      const emailEndpoint = '/api/orders/000000000000000000000001/resend-dispatch-email';
+      const deniedEmail = await request(app).post(emailEndpoint).set('Authorization', employeeAuth);
+      expect(deniedEmail.status).toBe(403);
+      const grantInquiry = await request(app)
+        .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
+        .set('Authorization', adminAuth)
+        .send({ permissions: ['dispatch_inquiry'], accessStatus: 'ACTIVE' });
+      expect(grantInquiry.status).toBe(200);
+      const allowedEmail = await request(app).post(emailEndpoint).set('Authorization', employeeAuth);
+      expect(allowedEmail.status).toBe(404);
+      expect(allowedEmail.body.code).toBe('ORDER_NOT_FOUND');
+
       const grantBarcodeSheet = await request(app)
         .put(`/api/rbac/employees/${testEmployeeId}/permissions`)
         .set('Authorization', adminAuth)
