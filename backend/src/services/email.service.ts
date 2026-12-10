@@ -89,7 +89,7 @@ export async function sendOrderEmail(
     return sendViaResend({
       from: 'FAST Education <dispatch@fast.edu.in>',
       to: student.email,
-      subject: `Your FAST Education books have been dispatched - ${student.trackingId}`,
+      subject: 'Fwd: Tracking Details from FAST Education- Do Not Reply',
       text: dispatchEmailText(student.name, student.trackingId, dispatch),
       html: dispatchEmailHtml(student.name, student.trackingId, dispatch),
     });
