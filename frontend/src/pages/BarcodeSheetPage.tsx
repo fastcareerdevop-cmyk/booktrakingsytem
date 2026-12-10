@@ -88,7 +88,8 @@ const BULK_DELETE_LIMIT = 500;
 
 const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) => {
   const { success, error, warning } = useToast();
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
+  const canResendEmail = isAdmin || user?.permissions?.includes('barcode_sheet_2');
   const [isDispatchReportOpen, setIsDispatchReportOpen] = useState(false);
   const [orders, setOrders] = useState<(BarcodeOrder & { serialNumber: number })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1967,17 +1968,19 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                     >
                       <MessageSquare size={13} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleResendDispatchEmail(order)}
-                      disabled={!order.email || sendingEmailId !== null}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
-                      title={order.email ? 'Resend dispatch email' : 'No student email address'}
-                      aria-label={`Resend email to ${order.studentName}`}
-                      aria-busy={sendingEmailId === order.id}
-                    >
-                      {sendingEmailId === order.id ? <RefreshCw size={13} className="animate-spin" /> : <Mail size={13} />}
-                    </button>
+                    {canResendEmail && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResendDispatchEmail(order)}
+                        disabled={!order.email || sendingEmailId !== null}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-600 text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
+                        title={order.email ? 'Resend dispatch email' : 'No student email address'}
+                        aria-label={`Resend email to ${order.studentName}`}
+                        aria-busy={sendingEmailId === order.id}
+                      >
+                        {sendingEmailId === order.id ? <RefreshCw size={13} className="animate-spin" /> : <Mail size={13} />}
+                      </button>
+                    )}
                     {isAdmin && (
                       <button
                         type="button"

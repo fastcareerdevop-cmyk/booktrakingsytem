@@ -56,13 +56,12 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     defaultForEmployee: false,
   },
   {
-    id: 'barcode_sheet',
+    id: 'barcode_sheet_2',
     name: 'Student Barcode Sheet',
     category: 'Barcodes & Tracking',
     description: 'View, scan, and print student barcode sheets',
     employeePath: '/employee/barcode-sheet',
     adminPath: '/admin/barcode-sheet',
-    defaultForEmployee: true,
   },
   {
     id: 'barcode_catalog',

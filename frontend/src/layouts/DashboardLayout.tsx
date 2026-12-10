@@ -69,7 +69,7 @@ export const DashboardLayout: React.FC = () => {
     { id: 'dashboard', label: 'Dashboard', path: '/employee/dashboard', icon: <LayoutDashboard className="w-5 h-5" /> },
     { id: 'dispatch_entry', label: 'Outgoing Sheet', path: '/employee/outgoing-orders', icon: <Truck className="w-5 h-5" /> },
     { id: 'preparation', label: 'Preparation (तैयारी)', path: '/employee/preparation', icon: <PackageCheck className="w-5 h-5" /> },
-    { id: 'barcode_sheet', label: 'Student Barcode Sheet', path: '/employee/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
+    { id: 'barcode_sheet_2', label: 'Student Barcode Sheet', path: '/employee/barcode-sheet', icon: <ScanLine className="w-5 h-5" /> },
     { id: 'barcode_catalog', label: 'Barcode Directory (बारकोड सूची)', path: '/employee/barcode-catalog', icon: <Barcode className="w-5 h-5" /> },
     { id: 'stock_inward', label: 'Stock Inward', path: '/employee/invert', icon: <PackagePlus className="w-5 h-5" /> },
     { id: 'available_stock', label: 'Available Stock', path: '/employee/available-stock', icon: <Boxes className="w-5 h-5" /> },
@@ -99,7 +99,7 @@ export const DashboardLayout: React.FC = () => {
         if (item.id === 'dispatch_entry') {
           return userPerms.includes('dispatch_entry') || userPerms.includes('outgoing_orders_2');
         }
-        if (item.id === 'barcode_sheet') return hasStudentBarcodeSheetPermission(userPerms);
+        if (item.id === 'barcode_sheet_2') return hasStudentBarcodeSheetPermission(userPerms);
         return userPerms.includes(item.id);
       });
 

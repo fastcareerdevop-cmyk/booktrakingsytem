@@ -135,7 +135,7 @@ export const RbacPage: React.FC = () => {
   // Open Manage Access Modal
   const handleOpenManageAccess = (employee: RbacEmployee) => {
     setSelectedEmployee(employee);
-    const permissions = employee.permissions.map((id) => id === 'barcode_sheet_2' ? 'barcode_sheet' : id);
+    const permissions = employee.permissions.map((id) => id === 'barcode_sheet' ? 'barcode_sheet_2' : id);
     setModalPermissions([...new Set(permissions)].filter((id) => DISPATCH_SYSTEM_PAGES.some((page) => page.id === id) || id === 'outgoing_orders_2'));
     setModalStatus(employee.accessStatus);
     setModalRemarks('');
@@ -169,7 +169,7 @@ export const RbacPage: React.FC = () => {
         'dispatch_entry',
         'outgoing_orders_2',
         'preparation',
-        'barcode_sheet',
+        'barcode_sheet_2',
         'barcode_catalog',
         'dispatch_list',
       ]);
@@ -191,7 +191,10 @@ export const RbacPage: React.FC = () => {
     setIsUpdating(true);
     try {
       const res = await api.put(`/rbac/employees/${selectedEmployee.id}/permissions`, {
-        permissions: modalPermissions,
+        permissions: modalPermissions.map((id) =>
+          id === 'barcode_sheet_2' && selectedEmployee.permissions.includes('barcode_sheet') &&
+          !selectedEmployee.permissions.includes('barcode_sheet_2') ? 'barcode_sheet' : id
+        ),
         accessStatus: modalStatus,
         remarks: modalRemarks.trim() || undefined,
       });

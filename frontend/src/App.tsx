@@ -107,7 +107,7 @@ const EmployeePageGuard: React.FC<{
   const permissions = user?.permissions || [];
   const hasPermission =
     permissions.includes(pageId) ||
-    (pageId === 'barcode_sheet' && (
+    (pageId === 'barcode_sheet_2' && (
       hasStudentBarcodeSheetPermission(permissions) ||
       (/^[a-f0-9]{24}$/i.test(params.get('batchId') || '') && permissions.includes('import_history'))
     )) ||
@@ -251,7 +251,7 @@ export const App: React.FC = () => {
               <Route
                 path="barcode-sheet"
                 element={
-                  <EmployeePageGuard pageId="barcode_sheet" pageName="Student Barcode Sheet">
+                  <EmployeePageGuard pageId="barcode_sheet_2" pageName="Student Barcode Sheet">
                     <BarcodeSheetPage />
                   </EmployeePageGuard>
                 }
