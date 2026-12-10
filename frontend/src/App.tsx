@@ -1,3 +1,4 @@
+import { DispatchInquiryPage } from './pages/common/DispatchInquiryPage';
 import { BookFromCenterPage } from './pages/admin/BookFromCenterPage';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
@@ -160,6 +161,7 @@ export const App: React.FC = () => {
               <Route path="preparation" element={<PreparationPage />} />
               <Route path="invert" element={<InvertStockPage />} />
               <Route path="available-stock" element={<AvailableStockPage />} />
+              <Route path="dispatch-inquiry" element={<DispatchInquiryPage />} />
               <Route path="book-from-center" element={<BookFromCenterPage />} />
               <Route path="damage" element={<DamagePage />} />
               <Route path="pending-stock" element={<PendingStockPage />} />
@@ -251,6 +253,14 @@ export const App: React.FC = () => {
                 element={
                   <EmployeePageGuard pageId="barcode_catalog" pageName="Barcode Directory">
                     <BarcodeCatalogPage />
+                  </EmployeePageGuard>
+                }
+              />
+              <Route
+                path="dispatch-inquiry"
+                element={
+                  <EmployeePageGuard pageId="dispatch_inquiry" pageName="Dispatch Inquiry">
+                    <DispatchInquiryPage />
                   </EmployeePageGuard>
                 }
               />

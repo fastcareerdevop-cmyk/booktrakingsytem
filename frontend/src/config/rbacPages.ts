@@ -145,6 +145,14 @@ export const DISPATCH_SYSTEM_PAGES: RbacPageItem[] = [
     defaultForEmployee: false,
   },
   {
+    id: 'dispatch_inquiry',
+    name: 'Dispatch Inquiry',
+    category: 'Barcodes & Tracking',
+    description: 'Look up imported student orders and view dispatch details',
+    employeePath: '/employee/dispatch-inquiry',
+    adminPath: '/admin/dispatch-inquiry',
+  },
+  {
     id: 'book_from_center',
     name: 'Book from Center',
     category: 'Operations',

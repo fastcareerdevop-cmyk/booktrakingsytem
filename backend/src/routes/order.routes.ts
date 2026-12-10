@@ -6,6 +6,8 @@ const router = Router();
 
 router.use(authenticate, requireActiveAccess());
 
+router.post('/dispatch-inquiry', requirePagePermission('dispatch_inquiry'), orderController.searchDispatchInquiry);
+
 // Outgoing orders are accessible to both EMPLOYEE and ADMIN
 router.get('/outgoing', requireRole('ADMIN', 'EMPLOYEE'), orderController.getOutgoingOrders);
 

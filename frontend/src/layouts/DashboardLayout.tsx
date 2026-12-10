@@ -25,6 +25,7 @@ import {
   Layers,
   PackageCheck,
   Lock,
+  Search,
 } from 'lucide-react';
 
 export const DashboardLayout: React.FC = () => {
@@ -44,6 +45,7 @@ export const DashboardLayout: React.FC = () => {
     { label: 'Import History', path: '/admin/import-history', icon: <History className="w-5 h-5" /> },
     { label: 'All Orders', path: '/admin/orders', icon: <Boxes className="w-5 h-5" /> },
     { label: 'Outgoing Sheet', path: '/admin/outgoing-orders', icon: <Truck className="w-5 h-5" /> },
+    { label: 'Dispatch Inquiry', path: '/admin/dispatch-inquiry', icon: <Search className="w-5 h-5" /> },
     { label: 'Book from Center', path: '/admin/book-from-center', icon: <BookOpen className="w-5 h-5" /> },
     { label: 'Preparation (तैयारी)', path: '/admin/preparation', icon: <PackageCheck className="w-5 h-5" /> },
     { label: 'Stock Inward', path: '/admin/invert', icon: <PackagePlus className="w-5 h-5" /> },
@@ -73,6 +75,7 @@ export const DashboardLayout: React.FC = () => {
     { id: 'available_stock', label: 'Available Stock', path: '/employee/available-stock', icon: <Boxes className="w-5 h-5" /> },
     { id: 'pending_stock', label: 'Pending Book Stock', path: '/employee/pending-stock', icon: <Clock className="w-5 h-5" /> },
     { id: 'dispatch_list', label: 'My Dispatch History', path: '/employee/my-history', icon: <Clock className="w-5 h-5" /> },
+    { id: 'dispatch_inquiry', label: 'Dispatch Inquiry', path: '/employee/dispatch-inquiry', icon: <Search className="w-5 h-5" /> },
     { id: 'book_from_center', label: 'Book from Center', path: '/employee/book-from-center', icon: <BookOpen className="w-5 h-5" /> },
     { id: 'damage', label: 'Damage', path: '/employee/damage', icon: <PackageX className="w-5 h-5" /> },
     { id: 'barcode_sheet_2', label: 'Student Barcode Sheet 2', path: '/employee/barcode-sheet-2', icon: <ScanLine className="w-5 h-5" /> },
