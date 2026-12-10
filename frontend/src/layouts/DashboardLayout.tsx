@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { hasStudentBarcodeSheetPermission } from '../config/rbacPages';
+import { DISPATCH_SYSTEM_PAGES, RBAC_CATEGORIES, hasStudentBarcodeSheetPermission } from '../config/rbacPages';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard,
@@ -23,7 +23,6 @@ import {
   PackagePlus,
   PackageX,
   Barcode,
-  Layers,
   PackageCheck,
   Lock,
   Search,
@@ -104,6 +103,18 @@ export const DashboardLayout: React.FC = () => {
       });
 
   const navItems = isAdmin ? adminNavItems : filteredEmployeeNavItems;
+  const pathKey = isAdmin ? 'adminPath' : 'employeePath';
+  const groupedNavItems = RBAC_CATEGORIES.map((category) => {
+    const paths = [...new Set(DISPATCH_SYSTEM_PAGES
+      .filter((page) => page.category === category)
+      .map((page) => page[pathKey]))];
+    const items = paths.flatMap((path) => navItems.filter((item) => item.path === path));
+    if (isAdmin && category === 'Administration') {
+      items.push(...navItems.filter((item) => !DISPATCH_SYSTEM_PAGES.some((page) => page.adminPath === item.path)));
+    }
+    return { category, items };
+  }).filter(({ items }) => items.length > 0);
+
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
@@ -128,9 +139,9 @@ export const DashboardLayout: React.FC = () => {
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div>
+        <div className="flex min-h-0 flex-1 flex-col">
           {/* Logo / Header */}
-          <div className="px-4 py-4 border-b border-slate-800 flex items-center justify-between">
+          <div className="shrink-0 px-4 py-4 border-b border-slate-800 flex items-center justify-between">
             <div className="w-full flex items-center justify-between">
               <div className="w-full bg-white rounded-xl px-3 py-2.5 shadow-lg border border-slate-700/80 flex items-center justify-center">
                 <img
@@ -149,7 +160,7 @@ export const DashboardLayout: React.FC = () => {
           </div>
 
           {/* User Profile Pill in Sidebar */}
-          <div className="px-3 py-2.5 mx-3 my-2.5 rounded-xl bg-slate-800/90 border border-slate-700/70 flex items-center gap-2.5">
+          <div className="shrink-0 px-3 py-2.5 mx-3 my-2.5 rounded-xl bg-slate-800/90 border border-slate-700/70 flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-red-600/20 text-red-400 flex items-center justify-center font-semibold text-sm shrink-0">
               <UserCheck className="w-4 h-4" />
             </div>
@@ -175,7 +186,7 @@ export const DashboardLayout: React.FC = () => {
           </div>
 
           {/* Navigation Links */}
-          <nav className="px-3 py-1 space-y-0.5 overflow-y-auto max-h-[calc(100vh-230px)]">
+          <nav aria-label="Sidebar navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-2">
             {isPending ? (
               <div className="p-3 bg-amber-950/40 border border-amber-800/60 rounded-xl text-center space-y-2 my-2">
                 <Clock className="w-5 h-5 text-amber-400 mx-auto animate-pulse" />
@@ -197,30 +208,37 @@ export const DashboardLayout: React.FC = () => {
                 <p className="text-xs text-slate-400">No pages currently assigned.</p>
               </div>
             ) : (
-              navItems.map((item) => {
-                const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-                      isActive
-                        ? 'bg-red-600 text-white shadow-xs font-semibold'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                    }`}
-                  >
-                    <span className="w-4 h-4 shrink-0 flex items-center justify-center">{item.icon}</span>
-                    <span className="truncate">{item.label}</span>
-                  </NavLink>
-                );
-              })
+              groupedNavItems.map(({ category, items }) => (
+                <section key={category} aria-label={category}>
+                  <h2 className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {category}
+                  </h2>
+                  <ul className="ml-3 space-y-0.5 border-l border-slate-700/70 pl-2">
+                    {items.map((item) => (
+                      <li key={item.path}>
+                        <NavLink
+                          to={item.path}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
+                            isActive
+                              ? 'bg-red-600 font-semibold text-white shadow-xs'
+                              : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
+                          <span className="truncate">{item.label}</span>
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
             )}
           </nav>
         </div>
 
         {/* Logout Bottom Button */}
-        <div className="p-4 border-t border-slate-800">
+        <div className="shrink-0 border-t border-slate-800 p-4">
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-rose-400 hover:bg-rose-950/30 hover:text-rose-300 transition-colors"
