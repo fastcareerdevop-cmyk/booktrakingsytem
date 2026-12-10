@@ -35,7 +35,11 @@ describe('Dispatch emails via Resend', () => {
     })).resolves.toMatchObject({ sent: true, messageId: 'resend-1' });
     expect(sendMail).not.toHaveBeenCalled();
     const message = sendViaResend.mock.lastCall?.[0];
-    expect(message).toMatchObject({ from: 'FAST Education <dispatch@fast.edu.in>', to: student.email });
+    expect(message).toMatchObject({
+      from: 'FAST Education <dispatch@fast.edu.in>',
+      to: student.email,
+      subject: 'Fwd: Tracking Details from FAST Education- Do Not Reply',
+    });
     expect(message.text).toContain('Dear Test Student,');
     expect(message.text).toContain('Tracking Number: TRACK-1');
     expect(message.text).toContain('Dispatch Date: 08-12-26');
