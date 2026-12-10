@@ -79,6 +79,55 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
     }
   });
 
+  it('searches dispatch inquiry by name, mobile and email and protects student details', async () => {
+    const order = await Order.create({
+      orderCode: 'INQUIRY-TEST-' + randomUUID(),
+      studentName: 'Inquiry Example (Student)',
+      mobileNumber: '+91 (78789) 02021',
+      email: 'dispatch-inquiry@example.test',
+      trackingId: 'INQUIRY-TRACK',
+      courierName: 'DTDC',
+      courierTrackingUrl: 'https://example.test/tracking',
+      city: 'Indore',
+      address: 'Example address',
+      dispatchDate: '2026-12-10',
+      importBatchId: new mongoose.Types.ObjectId(),
+      items: [{ bookCode: 'INQUIRY-BOOK', bookName: 'Inquiry Book', requiredQuantity: 2, dispatchedQuantity: 1 }],
+    });
+    try {
+      const url = '/api/orders/dispatch-inquiry';
+      const adminAuth = `Bearer ${adminToken}`;
+      for (const filters of [
+        { name: '(student)' }, { mobile: '7878902021' },
+        { email: 'DISPATCH-INQUIRY@EXAMPLE.TEST' },
+        { name: 'inquiry example', mobile: '07878902021' },
+      ]) {
+        const result = await request(app).post(url).set('Authorization', adminAuth).send(filters);
+        expect(result.status).toBe(200);
+        expect(result.headers['cache-control']).toBe('no-store');
+        expect(result.body.data.orders).toContainEqual(expect.objectContaining({
+          id: order.id,
+          trackingId: 'INQUIRY-TRACK',
+          address: 'Example address',
+          dispatchDate: '2026-12-10',
+          status: 'PARTIALLY_DISPATCHED',
+          items: [expect.objectContaining({ bookName: 'Inquiry Book', requiredQuantity: 2, dispatchedQuantity: 1 })],
+        }));
+      }
+      const empty = await request(app).post(url).set('Authorization', adminAuth).send({});
+      expect(empty.status).toBe(400);
+      const mismatch = await request(app).post(url).set('Authorization', adminAuth)
+        .send({ name: 'inquiry example', email: 'another@example.test' });
+      expect(mismatch.body.data.total).toBe(0);
+      const denied = await request(app).post(url).set('Authorization', `Bearer ${employeeToken}`)
+        .send({ mobile: '7878902021' });
+      expect(denied.status).toBe(403);
+      expect(denied.body.code).toBe('PAGE_ACCESS_DENIED');
+    } finally {
+      await Order.deleteOne({ _id: order._id });
+    }
+  });
+
   describe('1. Authentication & Role Permissions', () => {
     it('should reject invalid credentials with 401', async () => {
       const res = await request(app)

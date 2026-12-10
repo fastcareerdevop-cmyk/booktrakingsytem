@@ -25,6 +25,46 @@ export function computeOrderStatus(items: { requiredQuantity: number; dispatched
   return 'PARTIALLY_DISPATCHED';
 }
 
+function inquiryMobilePattern(mobile: string) {
+  const digits = mobile.replace(/\D/g, '').replace(/^(?:0|(?:00)?91)(?=\d{10}$)/, '');
+  const separator = '[ ()-]*';
+  const prefix = digits.length === 10 ? `(?:(?:00${separator})?9${separator}1${separator}|0${separator})?` : '';
+  return new RegExp(`^\\+?${separator}${prefix}${digits.split('').join(separator)}${separator}$`);
+}
+
+export async function searchDispatchInquiry(criteria: { name?: string; mobile?: string; email?: string; page: number }) {
+  const { name, mobile, email, page } = criteria;
+  const limit = 10;
+  const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const filter = {
+    ...(name ? { studentName: new RegExp(name.split(/\s+/).map(literal).join('\\s+'), 'i') } : {}),
+    ...(mobile ? { mobileNumber: inquiryMobilePattern(mobile) } : {}),
+    ...(email ? { email: email.toLowerCase() } : {}),
+  };
+
+  const [orders, total] = await Promise.all([
+    Order.find(filter).select('orderCode productCode studentName mobileNumber email emailSentAt whatsappSentAt '
+      + 'trackingId weight city address dispatchDate courierName courierTrackingUrl importBatchId items createdAt updatedAt')
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit).limit(limit)
+      .populate('importBatchId', 'originalFileName uploadedAt').lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return {
+    orders: orders.map(({ _id, importBatchId, items = [], ...order }) => ({
+      ...order,
+      id: _id.toString(),
+      importBatch: importBatchId,
+      status: computeOrderStatus(items),
+      items: items.map(({ _id: itemId, ...item }) => ({ ...item, id: itemId.toString() })),
+    })),
+    page,
+    limit,
+    total,
+  };
+}
+
 export interface ListOrdersParams {
   search?: string;
   status?: string;

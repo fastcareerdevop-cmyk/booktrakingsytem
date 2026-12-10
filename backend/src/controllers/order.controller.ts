@@ -1,7 +1,28 @@
+import { z } from 'zod';
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import * as orderService from '../services/order.service';
 import { successResponse, errorResponse } from '../utils/response';
+
+const dispatchInquiryInput = z.object({
+  name: z.string().trim().min(2).max(160).optional(),
+  mobile: z.string().trim().max(30).regex(/^\+?[\d ()-]+$/)
+    .refine((value) => /^\d{7,15}$/.test(value.replace(/\D/g, '')), 'Enter a valid mobile number.').optional(),
+  email: z.string().trim().max(254).email().optional(),
+  page: z.number().int().min(1).max(100000).default(1),
+}).refine(({ name, mobile, email }) => Boolean(name || mobile || email), {
+  message: 'Enter a student name, mobile number, or email address.',
+});
+
+export async function searchDispatchInquiry(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const criteria = dispatchInquiryInput.parse(req.body);
+    res.set('Cache-Control', 'no-store');
+    return successResponse(res, 'Dispatch inquiry results', await orderService.searchDispatchInquiry(criteria));
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function getOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
