@@ -887,7 +887,6 @@ export async function confirmImport(
               orderCode: order.orderCode,
             },
             items,
-            'smtp',
             {
               dispatchDate,
               courierName: order.courierName || '—',
