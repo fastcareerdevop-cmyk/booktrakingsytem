@@ -32,7 +32,7 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
       orderCode: `04122600${index + 1}`,
       studentName: `Student ${index + 1}`,
       status: 'PENDING',
-      items: [],
+      items: [{ bookCode: 'TEST-BOOK', bookName: 'Screen-only Book Title' }],
       createdAt,
     })) },
   });
@@ -54,6 +54,7 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
   change('Serial to', '3');
   expect(screen.queryByRole("heading", { name: 'Student 2' })).not.toBeInTheDocument();
   expect(screen.getByText('#3')).toBeInTheDocument();
+  expect(screen.getByText('Screen-only Book Title')).toHaveClass('print:hidden');
   fireEvent.click(screen.getByRole('button', { name: 'Export Excel (.xlsx)' }));
   const [workbook] = vi.mocked(XLSX.writeFile).mock.calls[0];
   expect(XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]])).toEqual([
@@ -70,7 +71,14 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
     const [html] = write.mock.calls[0];
     expect(html).toContain('#3 Student 3');
     expect(html).toContain('<svg');
+    expect(html).toContain('TEST-BOOK');
+    expect(html).not.toContain('Screen-only Book Title');
     expect(html).not.toContain('Student 2');
+
+    fireEvent.click(screen.getByTitle('Print Student 3 barcode slip'));
+    const [slipHtml] = write.mock.calls[1];
+    expect(slipHtml).toContain('TEST-BOOK');
+    expect(slipHtml).not.toContain('Screen-only Book Title');
   } finally {
     open.mockRestore();
   }

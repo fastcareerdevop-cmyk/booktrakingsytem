@@ -292,7 +292,7 @@ export const ExcelUploadPage: React.FC = () => {
                   {file ? file.name : 'Click to select or drag and drop your Excel file'}
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                  Required columns: Student Name, Mobile Number, Tracking ID, Weight, Course / Product Code, Book Code, Quantity
+                  Required: Student Name, Mobile Number, Weight, and an existing Product Code or exact Product Name
                 </p>
                 {file && (
                   <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 bg-red-100/70 text-red-800 rounded-lg text-xs font-mono">
@@ -314,7 +314,7 @@ export const ExcelUploadPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const csvContent =
-                        'data:text/csv;charset=utf-8,Student Name,Mobile Number,Email,Tracking ID,Weight,Book Code,Book Name,Quantity\nRahul Sharma,9876543210,rahul@example.com,TR101,1.5 kg,QB101,Quantitative Bank,2\nRahul Sharma,9876543210,rahul@example.com,TR101,1.5 kg,MCQ201,MCQ Book,1\nPriya Verma,9876543211,priya@example.com,TR102,2.0 kg,QB101,Quantitative Bank,3';
+                        'data:text/csv;charset=utf-8,Student Name,Mobile Number,Email,Tracking ID,Weight,Product Code,Product Name,Book Code,Book Name,Quantity\nRahul Sharma,9876543210,rahul@example.com,TR101,1.5 kg,BUNDLE-001,Quantitative Course,QB101,Quantitative Bank,2\nRahul Sharma,9876543210,rahul@example.com,TR101,1.5 kg,BUNDLE-001,Quantitative Course,MCQ201,MCQ Book,1\nPriya Verma,9876543211,priya@example.com,TR102,2.0 kg,BUNDLE-001,Quantitative Course,QB101,Quantitative Bank,3';
                       const encodedUri = encodeURI(csvContent);
                       const link = document.createElement('a');
                       link.setAttribute('href', encodedUri);
@@ -332,7 +332,7 @@ export const ExcelUploadPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const csvContent =
-                        'data:text/csv;charset=utf-8,name,phone,product_name,tracking_number,weight,dispatch_date,courier\nRahul Sharma,919584510000,CA Inter IDT Full Book Set 8.0,C1144011340IN,1.8 kg,03-10-2026,India Post\nPriya Patel,918889888034,CA Final Tax Fast Track Book,DT987654321IN,1.2 kg,03-10-2026,DTDC Courier';
+                        'data:text/csv;charset=utf-8,name,phone,product_code,product_name,tracking_number,weight,dispatch_date,courier\nRahul Sharma,919584510000,BUNDLE-002,CA Inter IDT Full Book Set 8.0,C1144011340IN,1.8 kg,03-10-2026,India Post\nPriya Patel,918889888034,BUNDLE-003,CA Final Tax Fast Track Book,DT987654321IN,1.2 kg,03-10-2026,DTDC Courier';
                       const encodedUri = encodeURI(csvContent);
                       const link = document.createElement('a');
                       link.setAttribute('href', encodedUri);
@@ -348,6 +348,8 @@ export const ExcelUploadPage: React.FC = () => {
                 </div>
               </div>
 
+              <p>In the templates, replace the example product codes with codes from your product catalog.</p>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
                 <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                   <span className="font-bold text-slate-800">name / Student Name</span>
@@ -362,12 +364,12 @@ export const ExcelUploadPage: React.FC = () => {
                   <p className="text-slate-400 text-[10px]">Courier Tracking / AWB No.</p>
                 </div>
                 <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                  <span className="font-bold text-slate-800">product_name / Book Name</span>
-                  <p className="text-slate-400 text-[10px]">Book / Course title</p>
+                  <span className="font-bold text-slate-800">product_code / product_name</span>
+                  <p className="text-slate-400 text-[10px]">Use a catalog code or exact catalog name</p>
                 </div>
                 <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                   <span className="font-bold text-slate-800">book_code (Optional)</span>
-                  <p className="text-slate-400 text-[10px]">Auto-derived if missing</p>
+                  <p className="text-slate-400 text-[10px]">Defaults to the product’s configured books</p>
                 </div>
                 <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                   <span className="font-bold text-slate-800">quantity (Optional)</span>
@@ -571,6 +573,8 @@ export const ExcelUploadPage: React.FC = () => {
                     <th className="py-2.5 px-3">Mobile Number</th>
                     <th className="py-2.5 px-3">Tracking ID</th>
                     <th className="py-2.5 px-3">Weight</th>
+                    <th className="py-2.5 px-3">Product Code</th>
+                    <th className="py-2.5 px-3">Product Name</th>
                     <th className="py-2.5 px-3">Book Code</th>
                     <th className="py-2.5 px-3">Book Name</th>
                     <th className="py-2.5 px-3 text-right">Quantity</th>
@@ -584,6 +588,8 @@ export const ExcelUploadPage: React.FC = () => {
                       <td className="py-2 px-3 font-mono text-slate-600">{row.mobileNumber}</td>
                       <td className="py-2 px-3 font-mono font-medium text-red-600">{row.trackingId}</td>
                       <td className="py-2 px-3 font-mono font-semibold text-slate-700 bg-slate-50">{row.weight || '-'}</td>
+                      <td className="py-2 px-3 font-mono text-slate-600">{row.productCode}</td>
+                      <td className="py-2 px-3 text-slate-600">{row.productName}</td>
                       <td className="py-2 px-3 font-mono font-semibold text-slate-800">{row.bookCode}</td>
                       <td className="py-2 px-3 text-slate-600">{row.bookName}</td>
                       <td className="py-2 px-3 font-mono font-bold text-slate-800 text-right">{row.quantity}</td>

@@ -121,6 +121,35 @@ export function deriveBookCodeFromTitle(title: string): string {
   return words.slice(0, 3).map((w) => w.toUpperCase()).join('-');
 }
 
+async function loadProductCatalog() {
+  return ProductCatalog.find({}).select('productCode productName books isActive').lean();
+}
+
+function resolveImportProduct(
+  catalog: Awaited<ReturnType<typeof loadProductCatalog>>,
+  rawCode: string,
+  rawName: string
+) {
+  const code = normalizeBookCode(rawCode);
+  const name = rawName.trim().toLowerCase();
+  if (!code && !name) return { error: 'Enter an existing product code or product name.' };
+
+  const candidates = catalog.filter((product) =>
+    code ? normalizeBookCode(product.productCode) === code : product.productName.trim().toLowerCase() === name
+  );
+  if (candidates.length === 0) {
+    return { error: `Product '${code || rawName}' was not found in the product catalog.` };
+  }
+
+  const nameMatches = candidates.filter((product) => product.productName.trim().toLowerCase() === name);
+  const active = (nameMatches.length ? nameMatches : candidates).filter((product) => product.isActive !== false);
+  if (active.length === 0) return { error: `Product '${code || rawName}' is inactive.` };
+  if (active.length > 1) {
+    return { error: `Product '${code || rawName}' matches multiple catalog entries. Enter the existing product code and name.` };
+  }
+  return { product: active[0] };
+}
+
 export async function parseAndPreviewExcel(
   buffer: Buffer,
   originalFileName: string,
@@ -268,7 +297,7 @@ export async function parseAndPreviewExcel(
       val.includes('p_code') ||
       val.includes('pcode') ||
       val === 'p code' ||
-      ((val.includes('product') || val.includes('prd') || val.includes('combo') || val.includes('pkg')) && val.includes('code'))
+      ((val.includes('product') || val.includes('course') || val.includes('prd') || val.includes('combo') || val.includes('pkg')) && val.includes('code'))
     ) {
       columnMap['productCode'] = colNumber;
     }
@@ -336,13 +365,13 @@ export async function parseAndPreviewExcel(
     }
   });
 
-  // Verify minimal required columns (Strict requirement: Student Name, Mobile Number, Weight, and Book/Product)
+  // Verify required columns before querying the catalog.
   const missingCols: string[] = [];
   if (!columnMap['studentName']) missingCols.push('Student Name (or Name)');
   if (!columnMap['mobileNumber']) missingCols.push('Mobile Number (or Phone)');
   if (!columnMap['weight']) missingCols.push('Weight (वजन)');
-  if (!columnMap['pBooks'] && !columnMap['bookCode'] && !columnMap['productCode'] && !columnMap['productName'] && !columnMap['bookName']) {
-    missingCols.push('Book/Product information (Course, P_Code, p_Books, or Book Name)');
+  if (!columnMap['productCode'] && !columnMap['productName']) {
+    missingCols.push('Product Code (P_Code) or Product Name (Course)');
   }
 
   if (missingCols.length > 0) {
@@ -357,7 +386,7 @@ export async function parseAndPreviewExcel(
   // 2. Fetch warehouse stock and inactive sets to block inactive items from ordering
   const stockMap = new Map<string, string>();
   const inactiveBooks = new Set<string>();
-  const inactiveProducts = new Set<string>();
+  const catalog = await loadProductCatalog();
   if (mongoose.connection.readyState === 1) {
     try {
       const stockItems = await BookStock.find({}).select('bookCode bookName isActive').lean();
@@ -367,10 +396,6 @@ export async function parseAndPreviewExcel(
           if (s.bookName) stockMap.set(c, s.bookName.trim());
           if (s.isActive === false) inactiveBooks.add(c);
         }
-      }
-      const inactProds = await ProductCatalog.find({ isActive: false }).select('productCode').lean();
-      for (const p of inactProds) {
-        if (p.productCode) inactiveProducts.add(normalizeBookCode(p.productCode));
       }
     } catch (e) {
       // If DB has delay, will rely on knownBookTitles
@@ -529,28 +554,22 @@ export async function parseAndPreviewExcel(
       : /^www\./i.test(courierTrackingUrl) ? `https://${courierTrackingUrl}` : courierResolved.courierTrackingUrl;
 
     // Extract Course / Product info
-    const rawCourse = columnMap['productName'] ? String(row.getCell(columnMap['productName']).value || '').trim() : '';
-    const rawPCode = columnMap['productCode'] ? String(row.getCell(columnMap['productCode']).value || '').trim() : '';
-    const rawBooks = (columnMap['pBooks'] ? String(row.getCell(columnMap['pBooks']).value || '').trim() : '') ||
-                     (columnMap['bookCode'] ? String(row.getCell(columnMap['bookCode']).value || '').trim() : rawPCode);
-    const rawBookName = columnMap['bookName'] ? String(row.getCell(columnMap['bookName']).value || '').trim() : '';
-
-    if (!rawCourse && !rawPCode && !rawBooks && !rawBookName) {
-      rowErrors.push('Course / Product / Book data missing / khali hai.');
-    }
-
-    // Split multi-line cells (\n)
-    const courseLines = rawCourse.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const pCodeLines = rawPCode.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const booksLines = rawBooks.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    const bookNameLines = rawBookName.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const cellText = (column: string) => columnMap[column] ? row.getCell(columnMap[column]).text.trim() : '';
+    const courseLines = cellText('productName').split(/\r?\n/).map((s) => s.trim());
+    const pCodeLines = cellText('productCode').split(/\r?\n/).map((s) => s.trim());
+    const booksLines = (cellText('pBooks') || cellText('bookCode')).split(/\r?\n/).map((s) => s.trim());
+    const bookNameLines = cellText('bookName').split(/\r?\n/).map((s) => s.trim());
 
     const totalProductLines = Math.max(courseLines.length, pCodeLines.length, booksLines.length, 1);
 
     for (let pIdx = 0; pIdx < totalProductLines; pIdx++) {
-      const pName = courseLines[pIdx] || courseLines[0] || rawBookName || 'Product';
-      const pCode = pCodeLines[pIdx] || pCodeLines[0] || rawPCode;
-      const bCodesStr = booksLines[pIdx] || booksLines[0] || pCode;
+      const excelName = courseLines.length === 1 ? courseLines[0] : courseLines[pIdx] || '';
+      const pCode = pCodeLines.length === 1 ? pCodeLines[0] : pCodeLines[pIdx] || '';
+      const { product, error: productError } = resolveImportProduct(catalog, pCode, excelName);
+      const cleanProductCode = product?.productCode ?? normalizeBookCode(pCode);
+      const pName = excelName || product?.productName || '';
+      const bCodesStr = booksLines[pIdx] || booksLines[0] || product?.books?.join(',') ||
+        (stockMap.has(cleanProductCode) ? cleanProductCode : '');
       const explicitBookName = bookNameLines[pIdx] || bookNameLines[0] || '';
 
       // Split comma-separated books: e.g. "AFON-002, AFOS1-002, AFOS2-002"
@@ -566,14 +585,13 @@ export async function parseAndPreviewExcel(
 
       for (const rawCode of bookCodes) {
         const cleanBookCode = normalizeBookCode(rawCode);
-        const cleanProductCode = normalizeBookCode(pCode);
 
         // Resolve Book Name:
         // 1. Stock database
         // 2. Known dictionary
         // 3. Explicit book name from Excel
         // 4. Fallback to course name
-        let resolvedBookName =
+        const resolvedBookName =
           stockMap.get(cleanBookCode) ||
           knownBookTitles[cleanBookCode] ||
           explicitBookName ||
@@ -598,9 +616,7 @@ export async function parseAndPreviewExcel(
           quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : 1,
           errors: (() => {
             const errs = [...rowErrors];
-            if (cleanProductCode && inactiveProducts.has(cleanProductCode)) {
-              errs.push(`Product '${cleanProductCode}' INACTIVE (निष्क्रिय) hai. Inactive product ka order accept nahi hoga.`);
-            }
+            if (productError) errs.push(productError);
             if (cleanBookCode && inactiveBooks.has(cleanBookCode)) {
               errs.push(`Book '${cleanBookCode}' INACTIVE (निष्क्रिय) hai. Inactive book ka order accept nahi hoga.`);
             }
@@ -705,6 +721,16 @@ export async function confirmImport(
     };
   }
 
+  const catalog = await loadProductCatalog();
+  const rowsToImport = validRows.map((row) => {
+    const productName = String(row.productName ?? '').trim();
+    const { product, error } = resolveImportProduct(catalog, row.productCode, productName);
+    if (!product) {
+      throw { statusCode: 400, message: `Row ${row.rowNumber}: ${error}`, code: 'INVALID_PRODUCT' };
+    }
+    return { ...row, productCode: product.productCode, productName: productName || product.productName };
+  });
+
   const batch = await ImportBatch.create({
     originalFileName,
     uploadedByUserId: new mongoose.Types.ObjectId(userId),
@@ -738,7 +764,7 @@ export async function confirmImport(
     }[];
   }>();
 
-  for (const row of validRows) {
+  for (const row of rowsToImport) {
     const orderKey = `${row.trackingId}:::${row.studentName}`;
     if (!orderGroups.has(orderKey)) {
       orderGroups.set(orderKey, {
@@ -773,8 +799,8 @@ export async function confirmImport(
       existing.requiredQuantity += row.quantity;
     } else {
       group.items.push({
-        productCode: row.productCode || '',
-        productName: row.productName || 'Product',
+        productCode: row.productCode,
+        productName: row.productName,
         bookCode: row.bookCode,
         bookName: row.bookName,
         requiredQuantity: row.quantity,

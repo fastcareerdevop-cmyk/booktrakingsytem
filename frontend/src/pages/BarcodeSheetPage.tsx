@@ -1888,6 +1888,8 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               (order.productCode ? 'Course' : 'Books');
             const productCode = order.products?.map((p) => p.productCode).filter(Boolean).join(', ') || order.productCode || '';
 
+            const bookNames = [...new Set(order.items.map((item) => item.bookName?.trim()).filter(Boolean))];
+
             return (
               <div
                 key={order.id}
@@ -1949,6 +1951,12 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                     </p>
                   </div>
                 </div>
+
+                {bookNames.length > 0 && (
+                  <p className="text-[10px] leading-tight text-slate-700 break-words print:hidden">
+                    <span className="font-semibold text-slate-500">Book Name:</span> {bookNames.join(', ')}
+                  </p>
+                )}
 
                 <div className="no-print flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2 flex-wrap">
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
