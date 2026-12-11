@@ -1528,74 +1528,9 @@ export async function receivePendingBook(userId: string, id: string, input: { re
 
     const productKey = (code: string, name: string) =>
       `${code.toUpperCase().trim()}\u0000${name.trim().toLowerCase()}`;
-    const orderCountMap = new Map<string, number>();
-    productAgg.forEach((p) => {
-      const code = (p._id.productCode || '').toUpperCase().trim();
-      const name = (p._id.productName || code).trim();
-      if (code) {
-        const key = productKey(code, name);
-        orderCountMap.set(key, (orderCountMap.get(key) || 0) + (p.totalOrdersCount || 0));
-      }
-    });
-
-    // Seed catalog entries by both code and name so same-code products stay separate.
-    if (catalogProducts.length === 0) {
-      const seedMap = new Map<string, { code: string; name: string; books: Set<string> }>();
-      productAgg.forEach((p) => {
-        const c = (p._id.productCode || '').toUpperCase().trim();
-        const name = (p._id.productName || c).trim();
-        if (c) {
-          const key = productKey(c, name);
-          if (!seedMap.has(key)) seedMap.set(key, { code: c, name, books: new Set() });
-          (p.books || []).forEach((book: string) => seedMap.get(key)!.books.add(book.toUpperCase().trim()));
-        }
-      });
-      booksStock.forEach((b) => {
-        const pCode = (b.productCode || '').toUpperCase().trim();
-        const hasCatalogProduct = Array.from(seedMap.values()).some((item) => item.code === pCode);
-        const key = productKey(pCode, `${pCode} Course Bundle`);
-        if (pCode && !hasCatalogProduct) {
-          if (!seedMap.has(key)) {
-            seedMap.set(key, { code: pCode, name: `${pCode} Course Bundle`, books: new Set() });
-          }
-          seedMap.get(key)!.books.add(b.bookCode.toUpperCase().trim());
-        }
-      });
-
-      if (seedMap.size > 0) {
-        const docs = Array.from(seedMap.values()).map((it) => ({
-          productCode: it.code,
-          productName: it.name,
-          books: Array.from(it.books).sort(),
-        }));
-        await ProductCatalog.insertMany(docs, { ordered: false }).catch(() => {});
-        catalogProducts = await ProductCatalog.find({}).sort({ productCode: 1 }).lean();
-      }
-    }
-
-    // Add only missing code/name identities. Do not merge catalog products by code.
-    const knownProducts = new Set(catalogProducts.map((p) => productKey(p.productCode, p.productName)));
-    const missingDocs: any[] = [];
-    const orderProducts = new Map<string, { code: string; name: string; books: Set<string> }>();
-    productAgg.forEach((p) => {
-      const c = (p._id.productCode || '').toUpperCase().trim();
-      const name = (p._id.productName || c).trim();
-      const key = productKey(c, name);
-      if (c) {
-        if (!orderProducts.has(key)) orderProducts.set(key, { code: c, name, books: new Set() });
-        (p.books || []).forEach((book: string) => orderProducts.get(key)!.books.add(book.toUpperCase().trim()));
-      }
-    });
-    orderProducts.forEach((product, key) => {
-      if (!knownProducts.has(key)) {
-        knownProducts.add(key);
-        missingDocs.push({
-          productCode: product.code,
-          productName: product.name,
-          books: Array.from(product.books).sort(),
-        });
-      }
-    });
+    // Stock can supply a catalog bundle for a code already assigned to books.
+    // Dispatch orders never add products to the catalog.
+    const missingDocs: { productCode: string; productName: string; books: string[] }[] = [];
     const stockOnlyProducts = new Map<string, Set<string>>();
     booksStock.forEach((b) => {
       const pCode = (b.productCode || '').toUpperCase().trim();
@@ -1607,17 +1542,33 @@ export async function receivePendingBook(userId: string, id: string, input: { re
     });
     stockOnlyProducts.forEach((books, pCode) => {
       const name = `${pCode} Course Bundle`;
-      const key = productKey(pCode, name);
-      if (!knownProducts.has(key)) {
-        knownProducts.add(key);
-        missingDocs.push({ productCode: pCode, productName: name, books: Array.from(books).sort() });
-      }
+      missingDocs.push({ productCode: pCode, productName: name, books: Array.from(books).sort() });
     });
 
     if (missingDocs.length > 0) {
       await ProductCatalog.insertMany(missingDocs, { ordered: false }).catch(() => {});
       catalogProducts = await ProductCatalog.find({}).sort({ productCode: 1 }).lean();
     }
+
+    const catalogNamesByCode = new Map<string, Set<string>>();
+    catalogProducts.forEach((product) => {
+      const code = product.productCode.trim().toUpperCase();
+      const names = catalogNamesByCode.get(code) ?? new Set<string>();
+      names.add(product.productName);
+      catalogNamesByCode.set(code, names);
+    });
+
+    const orderCountMap = new Map<string, number>();
+    productAgg.forEach((p) => {
+      const code = (p._id.productCode || '').toUpperCase().trim();
+      const name = (p._id.productName || code).trim();
+      if (code) {
+        const catalogNames = catalogNamesByCode.get(code);
+        const catalogName = catalogNames?.size === 1 ? [...catalogNames][0] : name;
+        const key = productKey(code, catalogName);
+        orderCountMap.set(key, (orderCountMap.get(key) || 0) + (p.totalOrdersCount || 0));
+      }
+    });
 
     // Keep each product's explicitly configured bundle isolated from same-code records.
     const productsList = catalogProducts.map((p) => {

@@ -392,6 +392,22 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
   });
 
   describe('3. Excel Import & Validation', () => {
+    const catalogProducts = [
+      { productCode: 'IMPORT-PREVIEW-TEST', productName: 'Catalog Preview Course', books: ['MATH101'] },
+      { productCode: 'SINGLE-COURSE-001', productName: 'Single Book Course', books: ['SINGLE-BOOK-001'] },
+      { productCode: 'PRODUCT-SCAN-COMBO-001', productName: 'Product Scan Test Course', books: ['PRODUCT-SCAN-BOOK-001'] },
+    ];
+    let catalogProductIds: mongoose.Types.ObjectId[] = [];
+
+    beforeAll(async () => {
+      const products = await ProductCatalog.insertMany(catalogProducts);
+      catalogProductIds = products.map((product) => product._id);
+    });
+
+    afterAll(async () => {
+      await ProductCatalog.deleteMany({ _id: { $in: catalogProductIds } });
+    });
+
     it('should validate and preview an Excel file with valid records', async () => {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Orders');
@@ -402,6 +418,8 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         { header: 'Email', key: 'email' },
         { header: 'Tracking ID', key: 'trackingId' },
         { header: 'Weight', key: 'weight' },
+        { header: 'Product Code', key: 'productCode' },
+        { header: 'Product Name', key: 'productName' },
         { header: 'Book Code', key: 'bookCode' },
         { header: 'Book Name', key: 'bookName' },
         { header: 'Quantity', key: 'quantity' },
@@ -413,6 +431,8 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         email: 'test1@example.com',
         trackingId: 'TR999',
         weight: '1.5 kg',
+        productCode: 'import-preview-test',
+        productName: 'Excel Preview Course',
         bookCode: 'MATH101',
         bookName: 'Mathematics Part 1',
         quantity: 2,
@@ -424,6 +444,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         email: 'test2@example.com',
         trackingId: 'TR1000',
         weight: '1.2 kg',
+        productCode: 'UNLISTED-PRODUCT-TEST',
         bookCode: 'ENG201',
         bookName: 'English Literature',
         quantity: -1,
@@ -440,7 +461,18 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.validRowsCount).toBe(1);
       expect(res.body.data.invalidRowsCount).toBe(1);
+      expect(res.body.data.validRows[0]).toMatchObject({
+        productCode: 'IMPORT-PREVIEW-TEST',
+        productName: 'Excel Preview Course',
+      });
+      expect(res.body.data.invalidRows[0].errors).toContain("Product 'UNLISTED-PRODUCT-TEST' was not found in the product catalog.");
       expect(res.body.data.invalidRows[0].errors).toContain('Quantity must be a positive integer greater than 0.');
+      const confirmation = await request(app)
+        .post('/api/imports/confirm')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ validRows: [{ ...res.body.data.validRows[0], productCode: 'UNLISTED-PRODUCT-TEST' }] });
+      expect(confirmation.status).toBe(400);
+      expect(confirmation.body.code).toBe('INVALID_PRODUCT');
     });
 
     it('should reject preview when Weight column is missing in Excel header', async () => {
@@ -480,6 +512,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         { header: 'Mobile Number', key: 'mobileNumber' },
         { header: 'Tracking ID', key: 'trackingId' },
         { header: 'Weight', key: 'weight' },
+        { header: 'Product Code', key: 'productCode' },
         { header: 'Book Code', key: 'bookCode' },
         { header: 'Book Name', key: 'bookName' },
       ];
@@ -488,6 +521,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         mobileNumber: '9988776655',
         trackingId: 'TREMPTYWT',
         weight: '', // Empty weight!
+        productCode: 'IMPORT-PREVIEW-TEST',
         bookCode: 'MATH101',
         bookName: 'Mathematics',
       });
@@ -503,7 +537,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(res.body.data.invalidRows[0].errors.some((e: string) => e.includes('Weight'))).toBe(true);
     });
 
-    it('should keep a single book order product code blank and preserve its book code', async () => {
+    it('should resolve the existing product code by course name and preserve its book code', async () => {
       await Order.deleteMany({ trackingId: 'SINGLEBOOKTEST' });
       await ImportBatch.deleteMany({ originalFileName: 'single_book_order.xlsx' });
 
@@ -546,7 +580,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
 
       expect(preview.status).toBe(200);
       expect(preview.body.data.validRowsCount).toBe(1);
-      expect(preview.body.data.validRows[0].productCode).toBe('');
+      expect(preview.body.data.validRows[0].productCode).toBe('SINGLE-COURSE-001');
       expect(preview.body.data.validRows[0].bookCode).toBe('SINGLE-BOOK-001');
 
       const previousWhatsAppEnabled = ENV.WHATSAPP_ENABLED;
@@ -601,9 +635,9 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(order).toBeDefined();
       expect(order!.whatsappSentAt).toBeInstanceOf(Date);
       expect(order!.emailSentAt).toBeInstanceOf(Date);
-      expect(order!.productCode).toBe('');
+      expect(order!.productCode).toBe('SINGLE-COURSE-001');
       expect(order!.items).toHaveLength(1);
-      expect(order!.items[0].productCode).toBe('');
+      expect(order!.items[0].productCode).toBe('SINGLE-COURSE-001');
       expect(order!.items[0].bookCode).toBe('SINGLE-BOOK-001');
 
       const dispatch = await request(app)
@@ -645,7 +679,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         trackingId,
         weight: '1.8 kg',
         productCode: 'PRODUCT-SCAN-COMBO-001',
-        course: 'Product Scan Test Course',
+        course: 'Excel Product Scan Course',
         bookCode,
         bookName: 'Product Scan Test Book',
       });
@@ -672,6 +706,13 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         const order = await Order.findOne({ trackingId });
         expect(order).toBeDefined();
         batchId = order!.importBatchId.toString();
+
+        expect(order!.items[0].productName).toBe('Excel Product Scan Course');
+        const catalog = await request(app)
+          .get('/api/stock/barcode-catalog')
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(catalog.status).toBe(200);
+        expect(await ProductCatalog.countDocuments({ productCode: 'PRODUCT-SCAN-COMBO-001' })).toBe(1);
 
         const dispatch = await request(app)
           .post('/api/dispatch/verify')
