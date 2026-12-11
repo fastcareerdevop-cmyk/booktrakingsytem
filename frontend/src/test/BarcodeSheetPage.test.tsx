@@ -75,7 +75,7 @@ it('uses IST time boundaries and preserves the selected sheet serials in Excel a
     expect(html).not.toContain('Screen-only Book Title');
     expect(html).not.toContain('Student 2');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Print Student 3 barcode' }));
+    fireEvent.click(screen.getByTitle('Print Student 3 barcode slip'));
     const [slipHtml] = write.mock.calls[1];
     expect(slipHtml).toContain('TEST-BOOK');
     expect(slipHtml).not.toContain('Screen-only Book Title');
