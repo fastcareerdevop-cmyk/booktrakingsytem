@@ -292,7 +292,7 @@ export const ExcelUploadPage: React.FC = () => {
                   {file ? file.name : 'Click to select or drag and drop your Excel file'}
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                  Required: Student Name, Mobile Number, Weight, and an existing Product Code or exact Product Name
+                  Required: Student Name, Mobile Number, Weight, and a valid Book Code. Product details are optional. If Book Code is blank, an existing product can supply its books.
                 </p>
                 {file && (
                   <div className="mt-3 inline-flex items-center gap-2 px-3 py-1 bg-red-100/70 text-red-800 rounded-lg text-xs font-mono">
