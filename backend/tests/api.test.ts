@@ -445,7 +445,7 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         trackingId: 'TR1000',
         weight: '1.2 kg',
         productCode: 'UNLISTED-PRODUCT-TEST',
-        bookCode: 'ENG201',
+        bookCode: 'UNKNOWN-IMPORT-TEST',
         bookName: 'English Literature',
         quantity: -1,
       });
@@ -465,14 +465,14 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
         productCode: 'IMPORT-PREVIEW-TEST',
         productName: 'Excel Preview Course',
       });
-      expect(res.body.data.invalidRows[0].errors).toContain("Product 'UNLISTED-PRODUCT-TEST' was not found in the product catalog.");
+      expect(res.body.data.invalidRows[0].errors).toContain("Book 'UNKNOWN-IMPORT-TEST' was not found in the book directory.");
       expect(res.body.data.invalidRows[0].errors).toContain('Quantity must be a positive integer greater than 0.');
       const confirmation = await request(app)
         .post('/api/imports/confirm')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ validRows: [{ ...res.body.data.validRows[0], productCode: 'UNLISTED-PRODUCT-TEST' }] });
+        .send({ validRows: [{ ...res.body.data.validRows[0], bookCode: 'UNKNOWN-IMPORT-TEST' }] });
       expect(confirmation.status).toBe(400);
-      expect(confirmation.body.code).toBe('INVALID_PRODUCT');
+      expect(confirmation.body.code).toBe('INVALID_BOOK');
     });
 
     it('should reject preview when Weight column is missing in Excel header', async () => {

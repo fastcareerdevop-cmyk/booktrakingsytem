@@ -1,38 +1,66 @@
 import ExcelJS from 'exceljs';
 import { expect, it, vi } from 'vitest';
-import { parseAndPreviewExcel } from '../src/services/import.service';
-import { splitImportCodes } from '../src/utils/importCodes';
+import { confirmImport, parseAndPreviewExcel } from '../src/services/import.service';
 
+const { createOrder } = vi.hoisted(() => ({ createOrder: vi.fn() }));
+vi.mock('../src/utils/audit', () => ({ logAudit: vi.fn() }));
 vi.mock('../src/models', () => ({
-  ProductCatalog: {
-    find: () => ({
-      select: () => ({
-        lean: () => ['DTSM2-002', 'DTQB-002'].map(productCode => ({
-          productCode, productName: productCode, books: [productCode], isActive: true,
-        })),
-      }),
-    }),
-  },
+  ImportBatch: { create: async () => ({ _id: 'batch' }) },
+  Order: { create: createOrder, find: (query: any) => query.orderCode ? { lean: () => [] } : [] },
+  BookStock: { find: () => ({ select: () => ({ lean: () => [
+    { bookCode: 'ONLY-BOOK', bookName: 'Standalone' },
+    { bookCode: 'OFF', isActive: false },
+  ] }) }) },
+  ProductCatalog: { find: () => ({ select: () => ({
+    lean: () => ['DTSM2-002', 'DTQB-002', 'OFF'].map(productCode => ({
+      productCode, productName: productCode, books: [productCode], isActive: true,
+    })),
+  }) }) },
 }));
 
-it('pairs two comma-separated products once and still rejects unknown codes', async () => {
+async function preview(books: string, products?: string) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Orders');
-  sheet.addRow(['Student Name', 'Mobile Number', 'Tracking ID', 'Weight', 'Product Code', 'Book Code']);
+  const header = ['Student Name', 'Mobile Number', 'Tracking ID', 'Weight', 'Book Code'];
+  const row = ['Test Student', '9988776655', 'TR999', '1.672', books];
+  if (products !== undefined) {
+    header.push('Product Code');
+    row.push(products);
+  }
+  sheet.addRow(header);
+  sheet.addRow(row);
+  return parseAndPreviewExcel(Buffer.from(await workbook.xlsx.writeBuffer()), 'orders.xlsx');
+}
+
+it('pairs parallel codes once and preserves product-only imports', async () => {
   const codes = 'DTSM2-002, DTQB-002';
-  sheet.addRow(['Test Student', '9988776655', 'TR999', 1.672, codes, codes]);
-  sheet.addRow(['Second Student', '9988776656', 'TR998', 1.672, 'DTSM2-002, UNKNOWN', codes]);
-  const preview = await parseAndPreviewExcel(Buffer.from(await workbook.xlsx.writeBuffer()), 'orders.xlsx');
-  expect(preview.validRows.map(row => [row.productCode, row.bookCode])).toEqual([
-    ['DTSM2-002', 'DTSM2-002'], ['DTQB-002', 'DTQB-002'], ['DTSM2-002', 'DTSM2-002'],
-  ]);
-  expect(preview.invalidRows).toHaveLength(1);
-  expect(preview.invalidRows[0].errors).toContain("Product 'UNKNOWN' was not found in the product catalog.");
+  for (const books of [codes, '']) {
+    const result = await preview(books, codes);
+    expect(result.validRows.map(row => [row.productCode, row.bookCode])).toEqual([
+      ['DTSM2-002', 'DTSM2-002'], ['DTQB-002', 'DTQB-002'],
+    ]);
+  }
 });
 
-it('preserves bundles and blocks ambiguous book assignments', () => {
-  expect(splitImportCodes('P', 'A,B').bookGroups).toEqual(['A,B']);
-  expect(splitImportCodes('P\nQ', 'A,B\nC').bookGroups).toEqual(['A,B', 'C']);
-  expect(splitImportCodes('P,Q', '').bookGroups).toEqual([]);
-  expect(splitImportCodes('P,Q', 'A,B,C').error).toBeTruthy();
+it.each([undefined, 'UNKNOWN', 'DTSM2-002', 'X,Y,Z'])('accepts standalone books with product %s', async product => {
+  const result = await preview(' only-book ', product);
+  expect(result.invalidRows).toEqual([]);
+  expect(result.validRows).toMatchObject([{ bookCode: 'ONLY-BOOK', productCode: '' }]);
+});
+
+it('confirms valid books without linking unrelated products and rechecks invalid codes', async () => {
+  const { validRows } = await preview('ONLY-BOOK', 'UNKNOWN');
+  const confirm = (bookCode: string) => confirmImport('0123456789abcdef01234567', 'test.xlsx', 'hash',
+    [{ ...validRows[0], productCode: 'DTSM2-002', bookCode }]);
+  await confirm('only-book');
+  expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({
+    items: [expect.objectContaining({ productCode: '', bookCode: 'ONLY-BOOK' })],
+  }));
+  for (const code of ['MISSING', 'OFF']) {
+    const result = await preview('DTSM2-002, ' + code, 'DTSM2-002');
+    expect(result.validRows).toHaveLength(1);
+    expect(result.invalidRows).toMatchObject([{ bookCode: code }]);
+    await expect(confirm(code)).rejects.toMatchObject({ code: 'INVALID_BOOK' });
+  }
+  expect(createOrder).toHaveBeenCalledTimes(1);
 });

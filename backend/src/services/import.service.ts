@@ -151,6 +151,34 @@ function resolveImportProduct(
   return { product: active[0] };
 }
 
+// A book can be listed in a bundle before its first stock entry.
+// An explicit inactive stock record always overrides catalog membership.
+async function loadImportDirectory() {
+  const [catalog, stock] = await Promise.all([
+    loadProductCatalog(),
+    BookStock.find({}).select('bookCode bookName isActive').lean(),
+  ]);
+  const stockMap = new Map(stock.map(item => [normalizeBookCode(item.bookCode), item.bookName]));
+  const inactive = new Set(stock.filter(item => item.isActive === false)
+    .map(item => normalizeBookCode(item.bookCode)));
+  const known = new Set(stockMap.keys());
+  for (const product of catalog) {
+    if (product.isActive !== false) {
+      for (const book of product.books) known.add(normalizeBookCode(book));
+    }
+  }
+  function bookError(code: string) {
+    if (!code) return 'Book code is required for dispatch.';
+    if (inactive.has(code)) return `Book '${code}' is inactive.`;
+    if (!known.has(code)) return `Book '${code}' was not found in the book directory.`;
+  }
+  return { catalog, stockMap, bookError };
+}
+
+function includesBook(product: { books: string[] } | undefined, code: string) {
+  return product?.books.some(book => normalizeBookCode(book) === code);
+}
+
 export async function parseAndPreviewExcel(
   buffer: Buffer,
   originalFileName: string,
@@ -371,8 +399,8 @@ export async function parseAndPreviewExcel(
   if (!columnMap['studentName']) missingCols.push('Student Name (or Name)');
   if (!columnMap['mobileNumber']) missingCols.push('Mobile Number (or Phone)');
   if (!columnMap['weight']) missingCols.push('Weight (वजन)');
-  if (!columnMap['productCode'] && !columnMap['productName']) {
-    missingCols.push('Product Code (P_Code) or Product Name (Course)');
+  if (!columnMap['bookCode'] && !columnMap['pBooks'] && !columnMap['productCode'] && !columnMap['productName']) {
+    missingCols.push('Book Code, Product Code or Product Name');
   }
 
   if (missingCols.length > 0) {
@@ -384,24 +412,7 @@ export async function parseAndPreviewExcel(
     };
   }
 
-  // 2. Fetch warehouse stock and inactive sets to block inactive items from ordering
-  const stockMap = new Map<string, string>();
-  const inactiveBooks = new Set<string>();
-  const catalog = await loadProductCatalog();
-  if (mongoose.connection.readyState === 1) {
-    try {
-      const stockItems = await BookStock.find({}).select('bookCode bookName isActive').lean();
-      for (const s of stockItems) {
-        if (s.bookCode) {
-          const c = normalizeBookCode(s.bookCode);
-          if (s.bookName) stockMap.set(c, s.bookName.trim());
-          if (s.isActive === false) inactiveBooks.add(c);
-        }
-      }
-    } catch (e) {
-      // If DB has delay, will rely on knownBookTitles
-    }
-  }
+  const { catalog, stockMap, bookError } = await loadImportDirectory();
 
   // 3. Prepare Date-based Barcode / Tracking ID prefix: DDMMYY (e.g. 161026)
   const now = new Date();
@@ -557,22 +568,19 @@ export async function parseAndPreviewExcel(
     // Extract Course / Product info
     const cellText = (column: string) => columnMap[column] ? row.getCell(columnMap[column]).text.trim() : '';
     const courseLines = cellText('productName').split(/\r?\n/).map((s) => s.trim());
-    const { productCodes: pCodeLines, bookGroups: booksLines, error } = splitImportCodes(
-      cellText('productCode'), cellText('pBooks') || cellText('bookCode')
+    const { productCodes: pCodeLines, bookGroups: booksLines } = splitImportCodes(
+      cellText('productCode'), cellText('bookCode') || cellText('pBooks')
     );
-    if (error) rowErrors.push(error);
+
     const bookNameLines = cellText('bookName').split(/\r?\n/).map((s) => s.trim());
 
-    const totalProductLines = Math.max(courseLines.length, pCodeLines.length, booksLines.length, 1);
+    const totalProductLines = booksLines.length || Math.max(courseLines.length, pCodeLines.length, 1);
 
     for (let pIdx = 0; pIdx < totalProductLines; pIdx++) {
       const excelName = courseLines.length === 1 ? courseLines[0] : courseLines[pIdx] || '';
       const pCode = pCodeLines.length === 1 ? pCodeLines[0] : pCodeLines[pIdx] || '';
       const { product, error: productError } = resolveImportProduct(catalog, pCode, excelName);
-      const cleanProductCode = product?.productCode ?? normalizeBookCode(pCode);
-      const pName = excelName || product?.productName || '';
-      const bCodesStr = booksLines[pIdx] || (pCodeLines.length === 1 && booksLines[0]) || product?.books?.join(',') ||
-        (stockMap.has(cleanProductCode) ? cleanProductCode : '');
+      const bCodesStr = booksLines[pIdx] || product?.books.join(',') || '';
       const explicitBookName = bookNameLines[pIdx] || bookNameLines[0] || '';
 
       // Split comma-separated books: e.g. "AFON-002, AFOS1-002, AFOS2-002"
@@ -582,12 +590,16 @@ export async function parseAndPreviewExcel(
         .filter(Boolean);
 
       if (bookCodes.length === 0) {
-        rowErrors.push('Book code is required for dispatch.');
+        // Keep an invalid preview entry for an unresolved product.
         bookCodes.push('');
       }
 
       for (const rawCode of bookCodes) {
         const cleanBookCode = normalizeBookCode(rawCode);
+
+        const linked = includesBook(product, cleanBookCode) ? product : undefined;
+        const cleanProductCode = linked?.productCode || '';
+        const pName = linked ? excelName || linked.productName : '';
 
         // Resolve Book Name:
         // 1. Stock database
@@ -619,10 +631,8 @@ export async function parseAndPreviewExcel(
           quantity: Number.isInteger(quantity) && quantity > 0 ? quantity : 1,
           errors: (() => {
             const errs = [...rowErrors];
-            if (productError) errs.push(productError);
-            if (cleanBookCode && inactiveBooks.has(cleanBookCode)) {
-              errs.push(`Book '${cleanBookCode}' INACTIVE (निष्क्रिय) hai. Inactive book ka order accept nahi hoga.`);
-            }
+            const issue = !cleanBookCode && productError ? productError : bookError(cleanBookCode);
+            if (issue) errs.push(issue);
             return errs;
           })(),
         };
@@ -724,14 +734,18 @@ export async function confirmImport(
     };
   }
 
-  const catalog = await loadProductCatalog();
+  const { catalog, bookError } = await loadImportDirectory();
   const rowsToImport = validRows.map((row) => {
-    const productName = String(row.productName ?? '').trim();
-    const { product, error } = resolveImportProduct(catalog, row.productCode, productName);
-    if (!product) {
-      throw { statusCode: 400, message: `Row ${row.rowNumber}: ${error}`, code: 'INVALID_PRODUCT' };
+    const bookCode = normalizeBookCode(row.bookCode);
+    const error = bookError(bookCode);
+    if (error) {
+      throw { statusCode: 400, message: `Row ${row.rowNumber}: ${error}`, code: 'INVALID_BOOK' };
     }
-    return { ...row, productCode: product.productCode, productName: productName || product.productName };
+    const name = String(row.productName ?? '').trim();
+    const { product } = resolveImportProduct(catalog, row.productCode, name);
+    const linked = includesBook(product, bookCode) ? product : undefined;
+    return { ...row, bookCode, productCode: linked?.productCode || '',
+      productName: linked ? name || linked.productName : '' };
   });
 
   const batch = await ImportBatch.create({
