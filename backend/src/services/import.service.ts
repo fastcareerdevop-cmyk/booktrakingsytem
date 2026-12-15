@@ -1,3 +1,4 @@
+import { splitImportCodes } from '../utils/importCodes';
 import crypto from 'crypto';
 import ExcelJS from 'exceljs';
 import mongoose from 'mongoose';
@@ -556,8 +557,10 @@ export async function parseAndPreviewExcel(
     // Extract Course / Product info
     const cellText = (column: string) => columnMap[column] ? row.getCell(columnMap[column]).text.trim() : '';
     const courseLines = cellText('productName').split(/\r?\n/).map((s) => s.trim());
-    const pCodeLines = cellText('productCode').split(/\r?\n/).map((s) => s.trim());
-    const booksLines = (cellText('pBooks') || cellText('bookCode')).split(/\r?\n/).map((s) => s.trim());
+    const { productCodes: pCodeLines, bookGroups: booksLines, error } = splitImportCodes(
+      cellText('productCode'), cellText('pBooks') || cellText('bookCode')
+    );
+    if (error) rowErrors.push(error);
     const bookNameLines = cellText('bookName').split(/\r?\n/).map((s) => s.trim());
 
     const totalProductLines = Math.max(courseLines.length, pCodeLines.length, booksLines.length, 1);
@@ -568,7 +571,7 @@ export async function parseAndPreviewExcel(
       const { product, error: productError } = resolveImportProduct(catalog, pCode, excelName);
       const cleanProductCode = product?.productCode ?? normalizeBookCode(pCode);
       const pName = excelName || product?.productName || '';
-      const bCodesStr = booksLines[pIdx] || booksLines[0] || product?.books?.join(',') ||
+      const bCodesStr = booksLines[pIdx] || (pCodeLines.length === 1 && booksLines[0]) || product?.books?.join(',') ||
         (stockMap.has(cleanProductCode) ? cleanProductCode : '');
       const explicitBookName = bookNameLines[pIdx] || bookNameLines[0] || '';
 
