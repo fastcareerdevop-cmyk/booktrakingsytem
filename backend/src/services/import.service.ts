@@ -424,15 +424,16 @@ export async function parseAndPreviewExcel(
   let maxCounter = 0;
   if (mongoose.connection.readyState === 1) {
     try {
-      const todayOrders = await Order.find(
+      // Reserve codes even when an order is in the Recycle Bin.
+      const todayOrders = await Order.collection.find(
         {
           $or: [
             { orderCode: { $regex: `^${datePrefix}` } },
             { trackingId: { $regex: `^${datePrefix}` } },
           ],
         },
-        { orderCode: 1, trackingId: 1 }
-      ).lean();
+        { projection: { orderCode: 1, trackingId: 1 } }
+      ).toArray();
 
       for (const o of todayOrders) {
         for (const field of [o.orderCode, o.trackingId]) {
@@ -837,10 +838,11 @@ export async function confirmImport(
   const orderPrefix = `${dd}${mm}${yy}`;
 
   // Find all orders starting with today's orderPrefix to find the highest sequence number
-  const todayOrders = await Order.find(
+  // Reserve codes even when an order is in the Recycle Bin.
+  const todayOrders = await Order.collection.find(
     { orderCode: { $regex: `^${orderPrefix}` } },
-    { orderCode: 1 }
-  ).lean();
+    { projection: { orderCode: 1 } }
+  ).toArray();
 
   let maxCounter = 0;
   for (const o of todayOrders) {

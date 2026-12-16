@@ -11,6 +11,8 @@ export interface IOrderItem {
 }
 
 export interface IOrder extends Document {
+  deletedAt?: Date;
+  deletedBy?: string;
   orderCode: string;         // Auto-generated unique order code e.g. ORD-2410-00001
   productCode: string;       // Primary product code; blank for book-only orders
   studentName: string;
@@ -54,6 +56,8 @@ const OrderItemSchema = new Schema<IOrderItem>(
 
 const OrderSchema = new Schema<IOrder>(
   {
+    deletedAt: { type: Date, index: true },
+    deletedBy: String,
     orderCode: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
     productCode: { type: String, uppercase: true, trim: true, default: '', index: true },
     studentName: { type: String, required: true, trim: true, index: true },
@@ -84,5 +88,15 @@ const OrderSchema = new Schema<IOrder>(
     },
   }
 );
+
+// Missing deletedAt on existing documents matches null. Only recovery and
+// sequence allocation use the underlying collection to include archived rows.
+OrderSchema.pre(/^find|^countDocuments$|^update|^replaceOne$|^distinct$/, function (this: mongoose.Query<any, any>) {
+  this.where({ deletedAt: null });
+});
+
+OrderSchema.pre('aggregate', function () {
+  this.pipeline().unshift({ $match: { deletedAt: null } });
+});
 
 export const Order = mongoose.model<IOrder>('Order', OrderSchema);

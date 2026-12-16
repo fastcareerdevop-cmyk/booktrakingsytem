@@ -1,3 +1,4 @@
+import { OrderBin } from './OrderBin';
 import React, { useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -258,7 +259,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
   const handleDeleteOrderIds = async (orderIds: string[]) => {
     if (orderIds.length === 0 || isDeletingOrders) return;
     const confirmed = window.confirm(
-      `${orderIds.length} selected order(s) and their dispatch history will be permanently deleted. Physical dispatch stock will NOT be restored. Continue?`
+      `${orderIds.length} selected order(s) will move to the Recycle Bin. Dispatch history and stock will stay unchanged. Continue?`
     );
     if (!confirmed) return;
 
@@ -277,10 +278,10 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
           return remaining;
         });
       }
-      success(`${deleted} selected order(s) deleted.`);
+      success(`${deleted} order(s) moved to Recycle Bin.`);
     } catch (err: any) {
       const message = err.response?.data?.message || 'Selected orders delete nahi ho paye';
-      error(processed ? `${deleted} order(s) deleted before an error. ${message}` : message);
+      error(processed ? `${deleted} order(s) moved to Recycle Bin before an error. ${message}` : message);
     } finally {
       if (processed) await fetchOrders(search);
       setIsDeletingOrders(false);
@@ -1328,6 +1329,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               ? 'Barcodes for the selected upload. Choose Card View or Table Sheet, then Print / PDF Sheet.'
               : 'Excel अपलोड के बाद हर छात्र का बारकोड, नाम, ईमेल, कोर्स और प्रोडक्ट कोड देखें और तुरंत बारकोड स्कैन करके ऑर्डर डिस्पैच करें।'}
           </p>
+          {isAdmin && <OrderBin onRestore={() => fetchOrders(search)} />}
           {batchId && (
             <Link to={isAdmin ? '/admin/import-history' : '/employee/import-history'} className="mt-1 inline-block text-xs font-semibold text-red-700 hover:underline">
               Back to Import History
@@ -1648,10 +1650,10 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               onClick={handleDeleteSelectedOrders}
               disabled={loading || selectedOrderIds.size === 0 || isDeletingOrders || isManualDispatching}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Permanently delete selected orders"
+              title="Move selected orders to Recycle Bin"
             >
               <Trash2 size={13} />
-              {isDeletingOrders ? 'Deleting...' : `Delete Selected (${selectedOrderIds.size})`}
+              {isDeletingOrders ? 'Moving...' : `Move to Bin (${selectedOrderIds.size})`}
             </button>
           )}
         </form>
@@ -1854,7 +1856,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                               onClick={() => handleDeleteOrderIds([order.id])}
                               disabled={isDeletingOrders}
                               className="no-print p-1 text-rose-600 hover:text-white hover:bg-rose-600 rounded border border-rose-200 transition-colors disabled:opacity-50"
-                              title="Delete this order"
+                              title="Move to Recycle Bin"
                             >
                               <Trash2 size={13} />
                             </button>

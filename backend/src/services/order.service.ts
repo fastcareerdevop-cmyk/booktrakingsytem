@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Order, DispatchLog, ImportBatch, VerificationAttempt, BookStock } from '../models';
+import { Order, DispatchLog, ImportBatch, BookStock } from '../models';
 import { logAudit } from '../utils/audit';
 import { parseDateFilter } from '../utils/date';
 import { sendOrderEmail } from './email.service';
@@ -800,34 +800,26 @@ export async function getBarcodeSheetData(params: {
   });
 }
 
-export async function clearAllOrders(userId: string) {
-  try {
-    await Order.collection.dropIndex('productCode_1');
-  } catch (e) {}
+export async function listRecycledOrders() {
+  return Order.collection.find(
+    { deletedAt: { $type: 'date' } },
+    { projection: { orderCode: 1, studentName: 1, trackingId: 1, deletedAt: 1 } }
+  ).sort({ deletedAt: -1, _id: 1 }).toArray();
+}
 
-  const deletedOrders = await Order.deleteMany({});
-  const deletedBatches = await ImportBatch.deleteMany({});
-  const deletedLogs = await DispatchLog.deleteMany({});
-  const deletedAttempts = await VerificationAttempt.deleteMany({});
-
-  await logAudit({
-    actorUserId: userId,
-    action: 'ALL_ORDERS_CLEARED',
-    entityType: 'Order',
-    entityId: 'ALL',
-    metadata: {
-      ordersRemoved: deletedOrders.deletedCount,
-      batchesRemoved: deletedBatches.deletedCount,
-      logsRemoved: deletedLogs.deletedCount,
-      attemptsRemoved: deletedAttempts.deletedCount,
-    },
-  });
-
-  return {
-    message: 'All orders, batches, and dispatch history have been deleted successfully.',
-    ordersRemoved: deletedOrders.deletedCount,
-    batchesRemoved: deletedBatches.deletedCount,
-  };
+export async function restoreOrder(userId: string, id: string) {
+  if (!/^[a-f\d]{24}$/i.test(id)) {
+    throw { statusCode: 400, message: 'Invalid order ID', code: 'INVALID_ORDER_ID' };
+  }
+  const result = await Order.collection.updateOne(
+    { _id: new mongoose.Types.ObjectId(id), deletedAt: { $type: 'date' } },
+    { $unset: { deletedAt: '', deletedBy: '' }, $currentDate: { updatedAt: true } }
+  );
+  if (!result.modifiedCount) {
+    throw { statusCode: 404, message: 'Order no longer in Recycle Bin', code: 'NOT_IN_BIN' };
+  }
+  await logAudit({ actorUserId: userId, action: 'ORDER_RESTORED', entityType: 'Order', entityId: id, metadata: {} });
+  return { restored: 1 };
 }
 
 export async function deleteOrders(userId: string, orderIds: string[]) {
@@ -850,32 +842,19 @@ export async function deleteOrders(userId: string, orderIds: string[]) {
     };
   }
 
-  const existingIds = orders.map((order) => order._id);
-  const [deletedLogs, deletedAttempts] = await Promise.all([
-    DispatchLog.deleteMany({ orderId: { $in: existingIds } }),
-    VerificationAttempt.deleteMany({ orderId: { $in: existingIds } }),
-  ]);
-  const deletedOrders = await Order.deleteMany({ _id: { $in: existingIds } });
-
+  const deletedAt = new Date();
+  const result = await Order.updateMany(
+    { _id: { $in: objectIds }, deletedAt: null },
+    { $set: { deletedAt, deletedBy: userId } }
+  );
   await logAudit({
     actorUserId: userId,
-    action: 'ORDERS_BULK_DELETED',
+    action: 'ORDERS_MOVED_TO_BIN',
     entityType: 'Order',
     entityId: 'BULK',
-    metadata: {
-      orderIds: uniqueIds,
-      ordersRemoved: deletedOrders.deletedCount,
-      logsRemoved: deletedLogs.deletedCount,
-      attemptsRemoved: deletedAttempts.deletedCount,
-    },
+    metadata: { requestedIds: uniqueIds, moved: result.modifiedCount, deletedAt },
   });
-
-  return {
-    message: `${deletedOrders.deletedCount} selected order(s) and their dispatch history deleted. Physical dispatch stock was not restored.`,
-    ordersRemoved: deletedOrders.deletedCount,
-    logsRemoved: deletedLogs.deletedCount,
-    attemptsRemoved: deletedAttempts.deletedCount,
-  };
+  return { message: 'Orders moved to Recycle Bin', ordersRemoved: result.modifiedCount };
 }
 
 export interface AdminUpdateOrderInput {
