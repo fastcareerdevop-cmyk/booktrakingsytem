@@ -1,7 +1,14 @@
+import fs from 'fs';
+import path from 'path';
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { ENV } from '../config/env';
-import { dispatchEmailHtml, dispatchEmailText, type DispatchEmailDetails } from './dispatchEmail.template';
+import {
+  DISPATCH_EMAIL_LOGOS,
+  dispatchEmailHtml,
+  dispatchEmailText,
+  type DispatchEmailDetails,
+} from './dispatchEmail.template';
 
 // ─── Resend HTTP REST API client (Port 443 — bypasses all Render SMTP port blocks) ───
 const resendClient = ENV.RESEND_API_KEY ? new Resend(ENV.RESEND_API_KEY) : null;
@@ -52,7 +59,36 @@ export async function verifyEmailTransport() {
   }
 }
 
-async function sendViaResend(message: { from: string; to: string; subject: string; text: string; html?: string }) {
+type InlineAttachment = { filename: string; content: Buffer; contentId: string };
+
+// Logos for the dispatch email footer, read once from backend/public and sent inline (cid).
+let dispatchLogos: InlineAttachment[] | undefined;
+function getDispatchLogos(): InlineAttachment[] {
+  if (!dispatchLogos) {
+    dispatchLogos = DISPATCH_EMAIL_LOGOS.flatMap(({ cid, fileName }) => {
+      const filePath = [
+        path.resolve(__dirname, '../../public', fileName),
+        path.resolve(process.cwd(), 'public', fileName),
+        path.resolve(process.cwd(), 'backend/public', fileName),
+      ].find((candidate) => fs.existsSync(candidate));
+      if (!filePath) {
+        console.warn(`[EMAIL] Dispatch email logo not found: ${fileName}`);
+        return [];
+      }
+      return [{ filename: fileName, content: fs.readFileSync(filePath), contentId: cid }];
+    });
+  }
+  return dispatchLogos;
+}
+
+async function sendViaResend(message: {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  attachments?: InlineAttachment[];
+}) {
   if (!resendClient) return { sent: false, reason: 'RESEND_NOT_CONFIGURED' };
 
   try {
@@ -92,6 +128,7 @@ export async function sendOrderEmail(
       subject: 'Fwd: Tracking Details from FAST Education- Do Not Reply',
       text: dispatchEmailText(student.name, student.trackingId, dispatch),
       html: dispatchEmailHtml(student.name, student.trackingId, dispatch),
+      attachments: getDispatchLogos(),
     });
   }
 

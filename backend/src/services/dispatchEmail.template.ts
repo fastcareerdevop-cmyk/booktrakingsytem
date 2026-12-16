@@ -55,15 +55,9 @@ Stay Updated: Exciting updates are coming your way via WhatsApp broadcast from 9
 
 Here to Help You:
 Tutorial Videos: Feeling stuck? Check out the FAST Help Videos at https://tiny.cc/FastHelpVideo
-Doubt Solving: Join our TG Group https://t.me/fastqueries or drop an email at letfastsolve@gmail.com
-Official TG Channel: Don't miss out! Subscribe to CA SJ's Official TG Channel https://t.me/SarthakJainCA
-Connect Directly: Get in touch with CA SJ on WhatsApp at 9200079000.
-
 🛠️ Tech Support: For any tech hiccups, they've got your back! Call 9229227080.
 
-Stay in the Loop: Subscribe to revisions and updates on CA SJ's YouTube Channel at https://youtube.com/@casj
-
-Always remember, for lectures and books, stick to the official FAST website at https://elearn.fast.edu.in
+Always remember, for lectures and books, stick to the official FAST website at https://fast.edu.in
 
 📧 Please avoid replying to this email for any queries. Instead, ping us at faststudentcare@gmail.com.
 
@@ -71,17 +65,13 @@ Ready to embark on this learning adventure? 🚀
 Unleash your potential with FAST Education!
 
 Best Regards,
-Delivery Team
-FAST Education
-99 is not enough
 
---
-Regards
-FAST Despatch Team
-For any further query about your order mail to fastdeliverytrack@gmail.com / Call 9229335060
-For Technical Support Mail to faststudentcare@gmail.com / Call or WhatsApp 9584510000
-For subject related Queries WhatsApp 9200079000
-Save 9200079000 to Phone Book to get Updates and Notifications`;
+Fast Education
+Dispatch Team
+Phone: 9584510000
+Email: faststudentcare@gmail.com
+Website: www.fast.edu.in
+Address: M1- Trade Center, South Tukoganj, Indore (MP), 452002`;
 }
 
 function escapeHtml(value: string) {
@@ -92,7 +82,6 @@ function escapeHtml(value: string) {
 const blue = '#1155cc';
 const red = '#ff0000';
 const green = '#38761d';
-const paleGray = '#666666';
 
 function link(url: string, label = url, color = red) {
   return `<a href="${escapeHtml(url)}" style="color:${color};text-decoration:underline;">${escapeHtml(label)}</a>`;
@@ -110,9 +99,58 @@ function icon(symbol: string) {
   return `<span style="font-size:28px;line-height:1;vertical-align:baseline;">${symbol}</span>`;
 }
 
-function brandIcon(name: 'whatsapp' | 'youtube') {
-  const label = name === 'whatsapp' ? 'WhatsApp' : 'YouTube';
-  return `<img src="https://stock.coachingfast.in/dispatch-email/${name}.png" alt="${label}" width="26" height="26" style="border:0;vertical-align:baseline;">`;
+function brandIcon(name: 'whatsapp') {
+  return `<img src="https://stock.coachingfast.in/dispatch-email/${name}.png" alt="WhatsApp" width="26" height="26" style="border:0;vertical-align:baseline;">`;
+}
+
+// Inline (cid) images attached by email.service.ts so the logos show without hosting.
+export const DISPATCH_EMAIL_LOGOS = [
+  { cid: 'fast-round-logo', fileName: 'fast_round_logo.png' },
+  { cid: 'fast-logo', fileName: 'fast_logo.png' },
+] as const;
+
+function socialIcon(href: string, background: string, label: string) {
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:${background};color:#fff;font-size:11px;font-weight:bold;text-align:center;text-decoration:none;margin-left:4px;">${label}</a>`;
+}
+
+function signatureContact(symbol: string, content: string) {
+  return `<div><span style="color:#e53935;">${symbol}</span>&nbsp; ${content}</div>`;
+}
+
+function signatureHtml() {
+  const dark = (url: string, label: string) => link(url, label, '#202124');
+  return `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:12px;font-family:Arial,Helvetica,sans-serif;">
+    <tr>
+      <td style="padding:0 16px 10px 0;vertical-align:middle;">
+        <img src="cid:fast-round-logo" alt="Fast Education" width="72" style="display:block;width:72px;height:auto;border:0;">
+      </td>
+      <td style="padding:0 20px 10px 0;vertical-align:middle;border-right:1px solid #e53935;">
+        <div style="font-size:15px;font-weight:bold;color:#202124;">Fast Education</div>
+        <div style="font-size:12px;color:#202124;">Dispatch Team</div>
+      </td>
+      <td style="padding:0 0 10px 20px;vertical-align:middle;font-size:11px;line-height:2;">
+        ${signatureContact('&#9742;', dark('tel:+919584510000', '9584510000'))}
+        ${signatureContact('&#9993;', dark('mailto:faststudentcare@gmail.com', 'faststudentcare@gmail.com'))}
+        ${signatureContact('&#127760;', dark('https://www.fast.edu.in', 'www.fast.edu.in'))}
+        ${signatureContact('&#128205;', 'M1- Trade Center, South Tukoganj, Indore (MP), 452002')}
+      </td>
+    </tr>
+    <tr>
+      <td colspan="3" style="border-top:1px solid #e53935;padding-top:6px;">
+        <table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;">
+          <tr>
+            <td style="vertical-align:middle;"><img src="cid:fast-logo" alt="F.A.S.T" width="96" style="display:block;width:96px;height:auto;border:0;"></td>
+            <td style="vertical-align:middle;text-align:right;white-space:nowrap;">
+              ${socialIcon('https://www.facebook.com/people/FAST-Education/100092834923160/?mibextid=2JQ9oc', '#1877f2', 'f')}
+              ${socialIcon('https://www.instagram.com/fast.edu.in/?igshid=OGQ5ZDc2ODk2ZA%3D%3D', '#d6249f', 'IG')}
+              ${socialIcon('https://t.me/SarthakJainCA', '#229ed9', '&#9992;')}
+              ${socialIcon('https://youtube.com/%40casj', '#ff0000', '&#9654;')}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>`;
 }
 
 export function dispatchEmailHtml(name: string, trackingId: string, details: DispatchEmailDetails) {
@@ -151,28 +189,16 @@ export function dispatchEmailHtml(name: string, trackingId: string, details: Dis
   <div style="margin-bottom:16px;">${brandIcon('whatsapp')} <strong>Stay Updated:</strong> Exciting updates are coming your way via WhatsApp broadcast from ${phoneLink('9584510000', green)} or ${phoneLink('9522564050', green)}, so save these numbers in your phone book.</div>
 
   <p style="margin:0;"><strong>Here to Help You:</strong></p>
-  <div>${icon('📹')} <strong>Tutorial Videos:</strong> Feeling stuck? Check out the FAST Help Videos at ${link('https://tiny.cc/FastHelpVideo')}</div>
-  <div>${icon('🤔')} <strong>Doubt Solving:</strong> Join our TG Group ${link('https://t.me/fastqueries')} or drop an email at ${mailLink('letfastsolve@gmail.com')}</div>
-  <div>${icon('📣')} <strong>Official TG Channel:</strong> Don't miss out! Subscribe to CA SJ's Official TG Channel ${link('https://t.me/SarthakJainCA')}</div>
-  <div style="margin-bottom:21px;">${icon('💬')} <strong>Connect Directly:</strong> Get in touch with CA SJ on WhatsApp at <strong>9200079000</strong>.</div>
+  <div>${icon('📹')} <strong>Tutorial Videos:</strong> Feeling stuck? Check out the FAST Help Videos at ${link('https://tiny.cc/FastHelpVideo', 'https://tiny.cc/FastHelpVideo', blue)}</div>
+  <div style="margin-bottom:15px;"></div>
   <div style="margin-bottom:15px;">${icon('🛠️')} <strong>Tech Support:</strong> For any tech hiccups, they've got your back! Call <strong>9229227080</strong>.</div>
-  <div style="margin-bottom:15px;">${brandIcon('youtube')} <strong>Stay in the Loop:</strong> Subscribe to revisions and updates on CA SJ's YouTube Channel at ${link('https://youtube.com/@casj', 'youtube.com/@casj')}</div>
-  <div style="margin-bottom:22px;">${icon('🌐')} Always remember, for lectures and books, stick to the <strong>official FAST website</strong> at ${link('https://elearn.fast.edu.in', 'elearn.fast.edu.in')}</div>
+  <div style="margin-bottom:22px;">${icon('🌐')} Always remember, for lectures and books, stick to the <strong>official FAST website</strong> at ${link('https://fast.edu.in', 'fast.edu.in', blue)}</div>
   <div style="margin-bottom:24px;">${icon('📧')} <strong>Please avoid replying to this email for any queries</strong>. Instead, ping us at ${mailLink('faststudentcare@gmail.com')}.</div>
 
   <p style="margin:0 0 17px;">Ready to embark on this learning adventure? ${icon('🚀')}</p>
   <p style="margin:0 0 17px;">Unleash your potential with FAST Education!</p>
   <p style="margin:0 0 17px;">Best Regards,</p>
-  <div>Delivery Team<br><span style="color:${paleGray};">FAST Education</span><br><span style="color:${red};">99 is not enough</span></div>
-
-  <div style="padding-top:180px;color:${paleGray};line-height:1.45;">
-    --<br><strong style="color:#000;">Regards</strong><br>
-    <strong style="color:${red};font-size:14px;letter-spacing:0.4px;">FAST Despatch Team</strong><br>
-    For any further query about your order mail to ${mailLink('fastdeliverytrack@gmail.com', blue)}/Call to 9229335060<br>
-    For Technical Support Mail to ${mailLink('faststudentcare@gmail.com', blue)}/Call or WhatsApp to <span style="color:${red};">9584510000</span><br>
-    For subject related Queries <span style="color:#000;">WhatsApp</span> to <span style="color:${red};">9200079000</span><br>
-    Save <span style="color:${red};">9200079000</span> to Phone Book to get <span style="color:${red};">Updates and Notifications</span>
-  </div>
+  ${signatureHtml()}
 </div>
 </body>
 </html>`;

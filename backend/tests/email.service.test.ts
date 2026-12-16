@@ -48,8 +48,16 @@ describe('Dispatch emails via Resend', () => {
     expect(message.text).toContain('CA Final AFM Exam Oriented Existing Batch');
     expect(message.html).toContain('<strong>Dispatch Details:</strong>');
     expect(message.html).toContain('href="https://www.dtdc.in/track/test"');
-    expect(message.html).toContain('FAST Despatch Team');
+    expect(message.html).toContain('Dispatch Team');
+    expect(message.html).toContain('cid:fast-round-logo');
+    expect(message.html).toContain('cid:fast-logo');
     expect(message.html).toContain('/dispatch-email/whatsapp.png');
+    expect(message.html).not.toContain('Doubt Solving');
+    expect(message.html).not.toContain('elearn.fast.edu.in');
+    expect(message.attachments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ filename: 'fast_round_logo.png', contentId: 'fast-round-logo' }),
+      expect.objectContaining({ filename: 'fast_logo.png', contentId: 'fast-logo' }),
+    ]));
   });
 
   it('escapes Excel values and only links HTTP or HTTPS tracking URLs', () => {
