@@ -823,8 +823,9 @@ export async function restoreOrder(userId: string, id: string) {
 }
 
 export async function deleteOrders(userId: string, orderIds: string[]) {
-  const uniqueIds = Array.from(new Set(orderIds.map((id) => id.trim())));
-  if (uniqueIds.length === 0 || uniqueIds.length > 500 || uniqueIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+  if (!Array.isArray(orderIds) || !orderIds.length || orderIds.length > 500 ||
+      orderIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) ||
+      new Set(orderIds).size !== orderIds.length) {
     throw {
       statusCode: 400,
       message: 'Select between 1 and 500 valid orders to delete.',
@@ -832,8 +833,10 @@ export async function deleteOrders(userId: string, orderIds: string[]) {
     };
   }
 
-  const objectIds = uniqueIds.map((id) => new mongoose.Types.ObjectId(id));
-  const orders = await Order.find({ _id: { $in: objectIds } }).select('_id');
+  const objectIds = orderIds.map((id) => new mongoose.Types.ObjectId(id));
+  // Both operations use the same explicit allowlist. Never accept a client filter.
+  const selection = { _id: { $in: objectIds }, deletedAt: null };
+  const orders = await Order.find(selection).select('_id');
   if (orders.length !== objectIds.length) {
     throw {
       statusCode: 404,
@@ -844,7 +847,7 @@ export async function deleteOrders(userId: string, orderIds: string[]) {
 
   const deletedAt = new Date();
   const result = await Order.updateMany(
-    { _id: { $in: objectIds }, deletedAt: null },
+    selection,
     { $set: { deletedAt, deletedBy: userId } }
   );
   await logAudit({
@@ -852,7 +855,7 @@ export async function deleteOrders(userId: string, orderIds: string[]) {
     action: 'ORDERS_MOVED_TO_BIN',
     entityType: 'Order',
     entityId: 'BULK',
-    metadata: { requestedIds: uniqueIds, moved: result.modifiedCount, deletedAt },
+    metadata: { requestedIds: orderIds, moved: result.modifiedCount, deletedAt },
   });
   return { message: 'Orders moved to Recycle Bin', ordersRemoved: result.modifiedCount };
 }

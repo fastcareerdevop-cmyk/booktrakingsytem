@@ -24,7 +24,7 @@ router.get('/monthly-dispatch-report', requireRole('ADMIN', 'EMPLOYEE'), orderCo
 // No permanent clear-all endpoint. Keep these routes above /:id.
 router.get('/recycle-bin', requireRole('ADMIN'), orderController.listRecycledOrders);
 router.post('/recycle-bin/:id/restore', requireRole('ADMIN'), orderController.restoreOrder);
-router.delete('/bulk-delete', requireRole('ADMIN'), orderController.deleteOrders);
+router.post('/recycle-bin/move', requireRole('ADMIN'), orderController.deleteOrders);
 
 router.post('/:id/mark-email-sent', requireRole('ADMIN', 'EMPLOYEE'), orderController.markOrderEmailSent);
 router.post('/:id/resend-dispatch-email', requirePagePermission('barcode_sheet_2', 'dispatch_inquiry'), orderController.resendDispatchEmail);

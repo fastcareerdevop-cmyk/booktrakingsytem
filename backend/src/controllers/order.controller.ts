@@ -199,9 +199,10 @@ export async function restoreOrder(req: AuthenticatedRequest, res: Response, nex
 
 export async function deleteOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { orderIds } = req.body;
-    if (!Array.isArray(orderIds) || orderIds.some((id: unknown) => typeof id !== 'string')) {
-      return errorResponse(res, 'orderIds must be an array of order IDs', 'INVALID_ORDER_IDS', 400);
+    const { orderIds, confirmedCount } = req.body ?? {};
+    if (!Array.isArray(orderIds) || orderIds.length !== confirmedCount ||
+        orderIds.some((id: unknown) => typeof id !== 'string')) {
+      return errorResponse(res, 'Confirm the exact number of selected orders', 'INVALID_ORDER_IDS', 400);
     }
     const result = await orderService.deleteOrders(req.user!.id, orderIds);
     return successResponse(res, result.message, result);

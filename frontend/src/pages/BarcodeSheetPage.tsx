@@ -1,3 +1,4 @@
+import { reviewSelection } from './orderSelection';
 import { OrderBin } from './OrderBin';
 import React, { useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
@@ -84,7 +85,7 @@ export const BarcodeSheetPage: React.FC = () => {
   return <StudentBarcodeSheet key={batchId} batchId={batchId} />;
 };
 
-// The bulk delete endpoint accepts up to 500 IDs per request.
+// The Recycle Bin endpoint accepts up to 500 IDs per request.
 const BULK_DELETE_LIMIT = 500;
 
 const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) => {
@@ -107,6 +108,9 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
   const [courierFilter, setCourierFilter] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('CARDS');
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const reviewDialog = useRef<HTMLDialogElement>(null);
+  const [review, setReview] = useState<BarcodeOrder[]>([]);
+  const [confirmation, setConfirmation] = useState('');
   const [isDeletingOrders, setIsDeletingOrders] = useState(false);
 
   // Fast Barcode Scanner state
@@ -208,6 +212,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
       if (batchId) params.batchId = batchId;
       if (searchTerm) params.search = searchTerm;
       const res = await api.get('/orders/barcode-sheet', { params });
+      setSelectedOrderIds(new Set());
       setOrders((res.data.data || []).map((order: BarcodeOrder, index: number) => ({
         ...order,
         serialNumber: index + 1,
@@ -248,28 +253,42 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
 
   const toggleAllVisibleOrders = () => {
     const visibleIds = filteredOrders.map((order) => order.id);
-    setSelectedOrderIds((current) => {
-      const allSelected = visibleIds.every((id) => current.has(id));
-      const updated = new Set(current);
-      visibleIds.forEach((id) => (allSelected ? updated.delete(id) : updated.add(id)));
-      return updated;
-    });
+    setSelectedOrderIds(allVisibleOrdersSelected ? new Set() : new Set(visibleIds));
   };
 
-  const handleDeleteOrderIds = async (orderIds: string[]) => {
-    if (orderIds.length === 0 || isDeletingOrders) return;
-    const confirmed = window.confirm(
-      `${orderIds.length} selected order(s) will move to the Recycle Bin. Dispatch history and stock will stay unchanged. Continue?`
-    );
-    if (!confirmed) return;
+  const reviewMove = (singleId?: string) => {
+    if (!isAdmin || loading || isDeletingOrders || isManualDispatching) return;
+    const rows = reviewSelection(filteredOrders, selectedOrderIds, singleId);
+    if (!rows.length) {
+      setSelectedOrderIds(new Set());
+      error('Selection changed. Select the orders again.');
+      return;
+    }
+    setReview(rows);
+    setConfirmation('');
+    reviewDialog.current?.showModal();
+  };
 
+  const moveReviewedOrders = async () => {
+    if (!isAdmin || loading || isDeletingOrders || isManualDispatching || !review.length) return;
+    if (review.length > 1 && confirmation !== String(review.length)) return;
+    reviewDialog.current?.close();
+    const orderIds = review.map(order => order.id);
+    const current = reviewSelection(filteredOrders, new Set(orderIds));
+    if (current.length !== review.length || current.some((row, i) => row !== review[i])) {
+      error('Orders changed. Review your selection again.');
+      return;
+    }
     setIsDeletingOrders(true);
     let processed = 0;
     let deleted = 0;
     try {
       for (let start = 0; start < orderIds.length; start += BULK_DELETE_LIMIT) {
         const batch = orderIds.slice(start, start + BULK_DELETE_LIMIT);
-        const res = await api.delete('/orders/bulk-delete', { data: { orderIds: batch } });
+        const res = await api.post('/orders/recycle-bin/move', { orderIds: batch, confirmedCount: batch.length });
+        if (res.data.data.ordersRemoved !== batch.length) {
+          throw new Error('Selection changed during update');
+        }
         processed += batch.length;
         deleted += res.data.data.ordersRemoved;
         setSelectedOrderIds((current) => {
@@ -283,12 +302,11 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
       const message = err.response?.data?.message || 'Selected orders delete nahi ho paye';
       error(processed ? `${deleted} order(s) moved to Recycle Bin before an error. ${message}` : message);
     } finally {
-      if (processed) await fetchOrders(search);
+      await fetchOrders(search);
       setIsDeletingOrders(false);
     }
   };
 
-  const handleDeleteSelectedOrders = () => handleDeleteOrderIds(Array.from(selectedOrderIds));
 
   // Fast Barcode Scan Trigger (Gun scanner or manual typing)
   const handleFastBarcodeScan = (e: React.FormEvent) => {
@@ -1312,6 +1330,33 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
 
   return (
     <div className="space-y-5">
+      {isAdmin && (
+        <dialog ref={reviewDialog} aria-label="Confirm selected orders"
+          className="m-auto w-[94vw] max-w-xl rounded-xl p-5 text-slate-900 shadow-xl backdrop:bg-black/50">
+          <h2 className="text-lg font-bold">Move {review.length} order(s) to Recycle Bin?</h2>
+          <p className="my-2 text-sm">Only these orders will move. Stock and dispatch history stay unchanged.</p>
+          <ol className="max-h-[45vh] overflow-y-auto divide-y border-y text-sm">
+            {review.map(row => (
+              <li key={row.id} className="py-2 break-words">
+                <strong>{row.orderCode}</strong> · {row.studentName} · Tracking {row.trackingId}
+              </li>
+            ))}
+          </ol>
+          {review.length > 1 && (
+            <label className="block py-3 text-sm">
+              Type {review.length} to confirm the number of orders
+              <input className="ml-2 w-24 rounded border p-2" inputMode="numeric"
+                value={confirmation} onChange={e => setConfirmation(e.target.value)} />
+            </label>
+          )}
+          <div className="mt-3 flex justify-end gap-4">
+            <button type="button" onClick={() => reviewDialog.current?.close()}>Cancel</button>
+            <button type="button" className="rounded bg-rose-700 p-2 text-white disabled:opacity-40"
+              disabled={loading || isDeletingOrders || (review.length > 1 && confirmation !== String(review.length))}
+              onClick={moveReviewedOrders}>Move {review.length} to Bin</button>
+          </div>
+        </dialog>
+      )}
       {/* ─── Header ───────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -1641,13 +1686,13 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
               disabled={loading || filteredOrders.length === 0 || isDeletingOrders || isManualDispatching}
               className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {allVisibleOrdersSelected ? 'Deselect All' : `Select All (${filteredOrders.length})`}
+              {allVisibleOrdersSelected ? 'Deselect All' : `Select All Filtered (${filteredOrders.length})`}
             </button>
           )}
           {isAdmin && (
             <button
               type="button"
-              onClick={handleDeleteSelectedOrders}
+              onClick={() => reviewMove()}
               disabled={loading || selectedOrderIds.size === 0 || isDeletingOrders || isManualDispatching}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
               title="Move selected orders to Recycle Bin"
@@ -1853,7 +1898,7 @@ const StudentBarcodeSheet: React.FC<{ batchId: string | null }> = ({ batchId }) 
                           </button>
                           {isAdmin && (
                             <button
-                              onClick={() => handleDeleteOrderIds([order.id])}
+                              onClick={() => order.id && reviewMove(order.id)}
                               disabled={isDeletingOrders}
                               className="no-print p-1 text-rose-600 hover:text-white hover:bg-rose-600 rounded border border-rose-200 transition-colors disabled:opacity-50"
                               title="Move to Recycle Bin"

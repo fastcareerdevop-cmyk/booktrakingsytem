@@ -11,10 +11,15 @@ vi.mock('../models', () => ({
 describe('order recycle bin', () => {
   const id = '0123456789abcdef01234567';
 
-  it('marks selected orders once and leaves history intact', async () => {
-    vi.mocked(Order.find).mockReturnValue({ select: async () => [{ _id: id }] } as any);
-    vi.mocked(Order.updateMany).mockResolvedValue({ modifiedCount: 1 } as any);
-    expect(await deleteOrders('admin', [id, id])).toMatchObject({ ordersRemoved: 1 });
+  it('only updates the two selected active IDs in a three-order set', async () => {
+    const other = '0123456789abcdef01234568';
+    const untouched = '0123456789abcdef01234569';
+    vi.mocked(Order.find).mockReturnValue({ select: async () => [{ _id: id }, { _id: other }] } as any);
+    vi.mocked(Order.updateMany).mockResolvedValue({ modifiedCount: 2 } as any);
+    expect(await deleteOrders('admin', [id, other])).toMatchObject({ ordersRemoved: 2 });
+    const filter = vi.mocked(Order.updateMany).mock.calls[0][0] as any;
+    expect(filter._id.$in.map(String)).toEqual([id, other]);
+    expect(filter._id.$in.map(String)).not.toContain(untouched);
     expect(Order.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ deletedAt: null }),
       { $set: { deletedAt: expect.any(Date), deletedBy: 'admin' } }
@@ -35,6 +40,8 @@ describe('order recycle bin', () => {
   });
 
   it('rejects empty selection and malformed restore IDs', async () => {
+    await expect(deleteOrders('admin', [id, id])).rejects.toMatchObject({ statusCode: 400 });
+    await expect(deleteOrders('admin', [id, '*'])).rejects.toMatchObject({ statusCode: 400 });
     await expect(deleteOrders('admin', [])).rejects.toMatchObject({ statusCode: 400 });
     await expect(restoreOrder('admin', 'bad')).rejects.toMatchObject({ statusCode: 400 });
   });
