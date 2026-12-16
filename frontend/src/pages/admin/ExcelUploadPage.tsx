@@ -1,3 +1,4 @@
+import { OrderBin } from '../OrderBin';
 import { hasStudentBarcodeSheetPermission } from '../../config/rbacPages';
 import { useAuth } from '../../context/AuthContext';
 import React, { useState, useRef } from 'react';
@@ -22,8 +23,7 @@ import {
   Check,
   PackageOpen,
   ArrowRightCircle,
-  Trash2,
-  ScanLine,
+   ScanLine,
 } from 'lucide-react';
 import { Order } from '../../types';
 import { DispatchBoxModal } from '../../components/dispatch/DispatchBoxModal';
@@ -187,20 +187,6 @@ export const ExcelUploadPage: React.FC = () => {
     }
   };
 
-  const handleClearAllOrders = async () => {
-    if (!window.confirm('⚠️ KYA AAP SURE HAIN? Yeh sabhi uploaded Dispatch Orders ko delete kar dega taaki aap fresh Excel upload kar sakein!')) {
-      return;
-    }
-    try {
-      const res = await api.post('/orders/clear-all');
-      if (res.data.success) {
-        toastSuccess('Sabhi purane dispatch orders successfully delete ho gaye hain! Ab aap nayi sheet upload kar sakti hain.');
-        resetWizard();
-      }
-    } catch (err: any) {
-      toastError(err.response?.data?.message || 'Orders delete karne me error aaya');
-    }
-  };
 
   const resetWizard = () => {
     setFile(null);
@@ -221,15 +207,7 @@ export const ExcelUploadPage: React.FC = () => {
           </p>
         </div>
 
-        {isAdmin && <button
-          type="button"
-          onClick={handleClearAllOrders}
-          className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto"
-          title="Delete previous orders to re-upload clean sheet"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span>Clear Previous Orders (गलत शीट डिलीट करें)</span>
-        </button>}
+        {isAdmin && <OrderBin />}
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm flex items-center justify-between text-xs sm:text-sm font-medium text-slate-500">

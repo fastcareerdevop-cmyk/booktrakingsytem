@@ -180,13 +180,18 @@ export async function getBarcodeSheet(req: AuthenticatedRequest, res: Response, 
   }
 }
 
-export async function clearAllOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export async function listRecycledOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    if (!req.user || req.user.role !== 'ADMIN') {
-      return errorResponse(res, 'Only administrators can clear database orders', 'UNAUTHORIZED', 403);
-    }
-    const result = await orderService.clearAllOrders(req.user.id);
-    return successResponse(res, result.message, result);
+    return successResponse(res, 'Recycle Bin', await orderService.listRecycledOrders());
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function restoreOrder(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const result = await orderService.restoreOrder(req.user!.id, req.params.id);
+    return successResponse(res, 'Order restored', result);
   } catch (error) {
     next(error);
   }
@@ -194,9 +199,10 @@ export async function clearAllOrders(req: AuthenticatedRequest, res: Response, n
 
 export async function deleteOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { orderIds } = req.body;
-    if (!Array.isArray(orderIds) || orderIds.some((id: unknown) => typeof id !== 'string')) {
-      return errorResponse(res, 'orderIds must be an array of order IDs', 'INVALID_ORDER_IDS', 400);
+    const { orderIds, confirmedCount } = req.body ?? {};
+    if (!Array.isArray(orderIds) || orderIds.length !== confirmedCount ||
+        orderIds.some((id: unknown) => typeof id !== 'string')) {
+      return errorResponse(res, 'Confirm the exact number of selected orders', 'INVALID_ORDER_IDS', 400);
     }
     const result = await orderService.deleteOrders(req.user!.id, orderIds);
     return successResponse(res, result.message, result);

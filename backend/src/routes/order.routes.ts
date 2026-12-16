@@ -21,10 +21,10 @@ router.get('/barcode-sheet', (req, res, next) => {
 }, orderController.getBarcodeSheet);
 router.get('/monthly-dispatch-report', requireRole('ADMIN', 'EMPLOYEE'), orderController.getMonthlyDispatchReport);
 
-// Clear all orders and dispatch history (Admin only)
-router.post('/clear-all', requireRole('ADMIN'), orderController.clearAllOrders);
-router.delete('/clear-all', requireRole('ADMIN'), orderController.clearAllOrders);
-router.delete('/bulk-delete', requireRole('ADMIN'), orderController.deleteOrders);
+// No permanent clear-all endpoint. Keep these routes above /:id.
+router.get('/recycle-bin', requireRole('ADMIN'), orderController.listRecycledOrders);
+router.post('/recycle-bin/:id/restore', requireRole('ADMIN'), orderController.restoreOrder);
+router.post('/recycle-bin/move', requireRole('ADMIN'), orderController.deleteOrders);
 
 router.post('/:id/mark-email-sent', requireRole('ADMIN', 'EMPLOYEE'), orderController.markOrderEmailSent);
 router.post('/:id/resend-dispatch-email', requirePagePermission('barcode_sheet_2', 'dispatch_inquiry'), orderController.resendDispatchEmail);
