@@ -193,7 +193,7 @@ export function dispatchEmailHtml(name: string, trackingId: string, details: Dis
   <div style="margin-bottom:15px;"></div>
   <div style="margin-bottom:15px;">${icon('🛠️')} <strong>Tech Support:</strong> For any tech hiccups, they've got your back! Call <strong>9229227080</strong>.</div>
   <div style="margin-bottom:22px;">${icon('🌐')} Always remember, for lectures and books, stick to the <strong>official FAST website</strong> at ${link('https://fast.edu.in', 'fast.edu.in', blue)}</div>
-  <div style="margin-bottom:24px;">${icon('📧')} <strong>Please avoid replying to this email for any queries</strong>. Instead, ping us at ${mailLink('faststudentcare@gmail.com')}.</div>
+  <div style="margin-bottom:24px;">${icon('📧')} <strong>Please avoid replying to this email for any queries</strong>. Instead, ping us at ${mailLink('faststudentcare@gmail.com', blue)}.</div>
 
   <p style="margin:0 0 17px;">Ready to embark on this learning adventure? ${icon('🚀')}</p>
   <p style="margin:0 0 17px;">Unleash your potential with FAST Education!</p>
