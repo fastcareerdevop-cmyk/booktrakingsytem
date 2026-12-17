@@ -504,6 +504,42 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(res.body.message).toContain('Weight');
     });
 
+    it('should warn when a book is not part of the given product instead of dropping the product code silently', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Mismatch');
+      worksheet.columns = [
+        { header: 'Student Name', key: 'studentName' },
+        { header: 'Mobile Number', key: 'mobileNumber' },
+        { header: 'Tracking ID', key: 'trackingId' },
+        { header: 'Weight', key: 'weight' },
+        { header: 'Product Code', key: 'productCode' },
+        { header: 'Book Code', key: 'bookCode' },
+      ];
+      worksheet.addRow({
+        studentName: 'Mismatch Student', mobileNumber: '9988776657', trackingId: 'TRMISMATCH',
+        weight: '1 kg', productCode: 'IMPORT-PREVIEW-TEST', bookCode: 'SINGLE-BOOK-001',
+      });
+      worksheet.addRow({
+        studentName: 'Missing Product Student', mobileNumber: '9988776658', trackingId: 'TRNOPRODUCT',
+        weight: '1 kg', productCode: 'NO-SUCH-PRODUCT', bookCode: 'MATH101',
+      });
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const res = await request(app)
+        .post('/api/imports/preview')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', buffer, 'mismatch.xlsx');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.invalidRowsCount).toBe(0);
+      const [mismatch, missing] = res.body.data.validRows;
+      expect(mismatch).toMatchObject({ productCode: '', bookCode: 'SINGLE-BOOK-001' });
+      expect(mismatch.warnings).toEqual([
+        "Book 'SINGLE-BOOK-001' is not part of product 'IMPORT-PREVIEW-TEST' in the product catalog, so it will be imported without a product code.",
+      ]);
+      expect(missing.warnings[0]).toContain("Product 'NO-SUCH-PRODUCT' was not found in the product catalog.");
+    });
+
     it('should mark row as invalid if Weight column is empty in a row', async () => {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Orders Empty Weight');

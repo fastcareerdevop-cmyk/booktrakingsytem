@@ -537,6 +537,30 @@ export const ExcelUploadPage: React.FC = () => {
             </Card>
           )}
 
+          {/* Product code warnings: rows import, but without the product named in the Excel */}
+          {(() => {
+            const warned = previewData.validRows.filter((row) => row.warnings?.length);
+            if (warned.length === 0) return null;
+            return (
+              <div className="p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 flex items-start gap-3 shadow-xs">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="text-xs space-y-1">
+                  <p className="font-bold text-sm">
+                    ⚠️ {warned.length} row(s) me Product Code catalog se match nahi hua — ye books bina Product Code ke import hongi.
+                  </p>
+                  <p>Product Catalog me us product ki books list update karein, ya Excel me sahi Product Code / Book Code daalein.</p>
+                  <ul className="list-disc pl-4 max-h-40 overflow-y-auto">
+                    {warned.slice(0, 50).map((row, i) => (
+                      <li key={i}>
+                        <span className="font-mono">Row {row.rowNumber}</span>: {row.warnings.join(' ')}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Valid Rows Preview Table */}
           <Card
             title={`Preview Valid Records (${previewData.validRowsCount} rows)`}
@@ -560,13 +584,13 @@ export const ExcelUploadPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {previewData.validRows.slice(0, 50).map((row, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50">
+                    <tr key={idx} className={row.warnings?.length ? 'bg-amber-50/70 hover:bg-amber-50' : 'hover:bg-slate-50/50'}>
                       <td className="py-2 px-3 font-mono text-slate-400">{row.rowNumber}</td>
                       <td className="py-2 px-3 font-medium text-slate-800">{row.studentName}</td>
                       <td className="py-2 px-3 font-mono text-slate-600">{row.mobileNumber}</td>
                       <td className="py-2 px-3 font-mono font-medium text-red-600">{row.trackingId}</td>
                       <td className="py-2 px-3 font-mono font-semibold text-slate-700 bg-slate-50">{row.weight || '-'}</td>
-                      <td className="py-2 px-3 font-mono text-slate-600">{row.productCode}</td>
+                      <td className="py-2 px-3 font-mono text-slate-600" title={row.warnings?.join(' ')}>{row.productCode || (row.warnings?.length ? <span className="text-amber-700 font-semibold">⚠ -</span> : '')}</td>
                       <td className="py-2 px-3 text-slate-600">{row.productName}</td>
                       <td className="py-2 px-3 font-mono font-semibold text-slate-800">{row.bookCode}</td>
                       <td className="py-2 px-3 text-slate-600">{row.bookName}</td>
