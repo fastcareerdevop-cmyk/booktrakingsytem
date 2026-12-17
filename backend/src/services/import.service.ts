@@ -131,7 +131,8 @@ async function loadProductCatalog() {
 function resolveImportProduct(
   catalog: Awaited<ReturnType<typeof loadProductCatalog>>,
   rawCode: string,
-  rawName: string
+  rawName: string,
+  bookHints: string[] = []
 ) {
   const code = normalizeBookCode(rawCode);
   const name = rawName.trim().toLowerCase();
@@ -148,6 +149,15 @@ function resolveImportProduct(
   const active = (nameMatches.length ? nameMatches : candidates).filter((product) => product.isActive !== false);
   if (active.length === 0) return { error: `Product '${code || rawName}' is inactive.` };
   if (active.length > 1) {
+    // The catalog can hold the same product more than once (e.g. one entry per upload).
+    // The row's own book codes pick the entry; entries that share one product code
+    // give the order the same code, so any of them will do.
+    const hints = bookHints.map(normalizeBookCode).filter(Boolean);
+    const withAll = active.filter((product) => hints.every((hint) => includesBook(product, hint)));
+    const withAny = active.filter((product) => hints.some((hint) => includesBook(product, hint)));
+    const matching = hints.length ? (withAll.length ? withAll : withAny) : [];
+    const codes = new Set(matching.map((product) => normalizeBookCode(product.productCode)));
+    if (matching.length > 0 && codes.size === 1) return { product: matching[0] };
     return { error: `Product '${code || rawName}' matches multiple catalog entries. Enter the existing product code and name.` };
   }
   return { product: active[0] };
@@ -582,7 +592,9 @@ export async function parseAndPreviewExcel(
     for (let pIdx = 0; pIdx < totalProductLines; pIdx++) {
       const excelName = courseLines.length === 1 ? courseLines[0] : courseLines[pIdx] || '';
       const pCode = pCodeLines.length === 1 ? pCodeLines[0] : pCodeLines[pIdx] || '';
-      const { product, error: productError } = resolveImportProduct(catalog, pCode, excelName);
+      const { product, error: productError } = resolveImportProduct(
+        catalog, pCode, excelName, (booksLines[pIdx] || '').split(',')
+      );
       const bCodesStr = booksLines[pIdx] || product?.books.join(',') || '';
       const explicitBookName = bookNameLines[pIdx] || bookNameLines[0] || '';
 
@@ -755,7 +767,7 @@ export async function confirmImport(
       throw { statusCode: 400, message: `Row ${row.rowNumber}: ${error}`, code: 'INVALID_BOOK' };
     }
     const name = String(row.productName ?? '').trim();
-    const { product } = resolveImportProduct(catalog, row.productCode, name);
+    const { product } = resolveImportProduct(catalog, row.productCode, name, [bookCode]);
     const linked = includesBook(product, bookCode) ? product : undefined;
     return { ...row, bookCode, productCode: linked?.productCode || '',
       productName: linked ? name || linked.productName : '' };
