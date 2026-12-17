@@ -27,6 +27,8 @@ export interface ParsedRowData {
   bookName: string;
   quantity: number;
   errors: string[];
+  // Non-blocking: the row imports, but the person should check the Excel.
+  warnings?: string[];
 }
 
 function parseDispatchDate(value: unknown, date1904 = false): string | undefined {
@@ -635,6 +637,16 @@ export async function parseAndPreviewExcel(
             const issue = !cleanBookCode && productError ? productError : bookError(cleanBookCode);
             if (issue) errs.push(issue);
             return errs;
+          })(),
+          // The book still imports on its own, but the product named in the Excel
+          // is dropped from it, so say so instead of leaving Product Code blank silently.
+          warnings: (() => {
+            if (!cleanBookCode || !(pCode || excelName)) return [];
+            if (productError) return [`${productError} Book '${cleanBookCode}' will be imported without a product code.`];
+            if (product && !linked) {
+              return [`Book '${cleanBookCode}' is not part of product '${product.productCode}' in the product catalog, so it will be imported without a product code.`];
+            }
+            return [];
           })(),
         };
 

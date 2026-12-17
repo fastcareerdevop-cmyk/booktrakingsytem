@@ -46,6 +46,7 @@ it.each([undefined, 'UNKNOWN', 'DTSM2-002', 'X,Y,Z'])('accepts standalone books 
   const result = await preview(' only-book ', product);
   expect(result.invalidRows).toEqual([]);
   expect(result.validRows).toMatchObject([{ bookCode: 'ONLY-BOOK', productCode: '' }]);
+  expect(result.validRows[0].warnings).toHaveLength(product === undefined ? 0 : 1);
 });
 
 it('confirms valid books without linking unrelated products and rechecks invalid codes', async () => {
