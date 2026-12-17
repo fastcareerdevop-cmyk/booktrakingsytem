@@ -540,6 +540,39 @@ describe('FAST DISPATCH PRO Backend API Tests (MongoDB & Mongoose)', () => {
       expect(missing.warnings[0]).toContain("Product 'NO-SUCH-PRODUCT' was not found in the product catalog.");
     });
 
+    it('should link a product code that appears more than once in the catalog by its book codes', async () => {
+      await ProductCatalog.deleteMany({ productCode: 'DUP-PRODUCT-010' });
+      await BookStock.deleteMany({ bookCode: { $in: ['DUPHW-010', 'DUPQB-010'] } });
+      await BookStock.create([
+        { bookCode: 'DUPHW-010', bookName: 'Dup Handwritten', availableQuantity: 1 },
+        { bookCode: 'DUPQB-010', bookName: 'Dup Question Bank', availableQuantity: 1 },
+      ]);
+      await ProductCatalog.create([
+        { productCode: 'DUP-PRODUCT-010', productName: 'Dup Batch A', books: ['DUPHW-010', 'DUPQB-010'] },
+        { productCode: 'DUP-PRODUCT-010', productName: 'Dup Batch B', books: ['DUPHW-010'] },
+      ]);
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Duplicate');
+      worksheet.addRow(['Weight', 'courier', 'tracking_number', 'Course', 'P_Code', 'p_Books', 'Name', 'Mobile']);
+      worksheet.addRow(['1.924', 'DTDC', 'TRDUPPRODUCT', 'Unlisted Course Name', 'DUP-PRODUCT-010',
+        'DUPHW-010, DUPQB-010', 'Duplicate Student', '9988776659']);
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const res = await request(app)
+        .post('/api/imports/preview')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', buffer, 'duplicate_product.xlsx');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.invalidRowsCount).toBe(0);
+      expect(res.body.data.validRows.map((row: any) => [row.productCode, row.bookCode, row.warnings])).toEqual([
+        ['DUP-PRODUCT-010', 'DUPHW-010', []],
+        ['DUP-PRODUCT-010', 'DUPQB-010', []],
+      ]);
+      await ProductCatalog.deleteMany({ productCode: 'DUP-PRODUCT-010' });
+      await BookStock.deleteMany({ bookCode: { $in: ['DUPHW-010', 'DUPQB-010'] } });
+    });
+
     it('should mark row as invalid if Weight column is empty in a row', async () => {
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Orders Empty Weight');
