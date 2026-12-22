@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { Order, DispatchLog, VerificationAttempt, User, BookStock } from '../models';
-import { normalizeBookCode } from '../utils/normalize';
+import { normalizeBookCode, codeMatchKey } from '../utils/normalize';
 import { logAudit } from '../utils/audit';
 import { computeItemStatus, computeOrderStatus } from './order.service';
 
@@ -117,8 +117,7 @@ export async function verifyAndDispatchBook(params: {
     if (!currentItem) {
       throw { statusCode: 404, message: 'Order item not found in order', code: 'ITEM_NOT_FOUND' };
     }
-    const normalizedExpectedCode = normalizeBookCode(currentItem.bookCode);
-    if (normalizedEnteredCode !== normalizedExpectedCode) {
+    if (codeMatchKey(enteredBookCode) !== codeMatchKey(currentItem.bookCode)) {
       const mismatchWarning = 'Warning: Book code does not match this order. Please verify the book.';
       await VerificationAttempt.create({
         orderId: order._id,
@@ -140,7 +139,7 @@ export async function verifyAndDispatchBook(params: {
   } else {
     // Look up item in order.items matching the code
     const matchingItems = order.items.filter(
-      (i: any) => normalizeBookCode(i.bookCode) === normalizedEnteredCode
+      (i: any) => codeMatchKey(i.bookCode) === codeMatchKey(enteredBookCode)
     );
 
     if (matchingItems.length === 0) {

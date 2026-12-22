@@ -7,7 +7,7 @@ import { Order, BookStock, DispatchLog, VerificationAttempt, PackagePreparation 
 import { successResponse, errorResponse } from '../utils/response';
 import * as orderService from '../services/order.service';
 import { computeOrderStatus, computeItemStatus } from '../services/order.service';
-import { normalizeBookCode } from '../utils/normalize';
+import { normalizeBookCode, codeMatchKey } from '../utils/normalize';
 import { logAudit } from '../utils/audit';
 import * as securityService from '../services/security.service';
 
@@ -340,10 +340,10 @@ export async function verifyAndDispatch(req: AuthenticatedRequest, res: Response
     // Check if there is an active order loaded on screen and whether scannedCode belongs to it as a book or product
     const activeOrderForContext = targetOrderId ? await Order.findById(targetOrderId) : null;
     const isBookOrProductOfActiveOrder = activeOrderForContext ? (
-      (activeOrderForContext.productCode && activeOrderForContext.productCode.toUpperCase() === scannedCode) ||
-      activeOrderForContext.items.some((i: any) => 
-        (i.productCode && i.productCode.toUpperCase() === scannedCode) ||
-        normalizeBookCode(i.bookCode) === normalizeBookCode(scannedCode)
+      (activeOrderForContext.productCode && codeMatchKey(activeOrderForContext.productCode) === codeMatchKey(scannedCode)) ||
+      activeOrderForContext.items.some((i: any) =>
+        (i.productCode && codeMatchKey(i.productCode) === codeMatchKey(scannedCode)) ||
+        codeMatchKey(i.bookCode) === codeMatchKey(scannedCode)
       )
     ) : false;
 
@@ -428,13 +428,14 @@ export async function verifyAndDispatch(req: AuthenticatedRequest, res: Response
         const cleanScanned = normalizeBookCode(scannedCode);
 
         // Find items in this order that belong to this productCode
-        const targetProductItems = activeOrder.items.filter((i: any) => {
-          const itemPCode = normalizeBookCode(i.productCode || '');
+        const scannedKey = codeMatchKey(scannedCode);
+        const targetProductItems = !scannedKey ? [] : activeOrder.items.filter((i: any) => {
+          const itemPCode = codeMatchKey(i.productCode);
           if (itemPCode) {
-            return itemPCode === cleanScanned;
+            return itemPCode === scannedKey;
           }
           // If item doesn't have an explicit productCode, fallback to activeOrder.productCode
-          return normalizeBookCode(activeOrder.productCode || '') === cleanScanned;
+          return codeMatchKey(activeOrder.productCode) === scannedKey;
         });
 
         if (targetProductItems.length > 0) {
@@ -567,9 +568,12 @@ export async function verifyAndDispatch(req: AuthenticatedRequest, res: Response
         }
 
         // B. Check if scannedCode matches any book in this active order
-        const matchingItem = activeOrder.items.find(
-          (i: any) => normalizeBookCode(i.bookCode) === normalizeBookCode(scannedCode)
+        // Prefer an item that still has copies to dispatch when a book appears twice.
+        const sameBook = activeOrder.items.filter(
+          (i: any) => codeMatchKey(i.bookCode) === codeMatchKey(scannedCode)
         );
+        const matchingItem =
+          sameBook.find((i: any) => i.dispatchedQuantity < i.requiredQuantity) || sameBook[0];
 
         if (matchingItem) {
           if (matchingItem.dispatchedQuantity >= matchingItem.requiredQuantity) {

@@ -3,6 +3,14 @@ export function normalizeBookCode(code: string | number | undefined | null): str
   return String(code).trim().toUpperCase();
 }
 
+// Key for matching a scanned or typed code against a stored one. Only letters and
+// digits count, so "AFON-003", "AFON–003" (Excel dash), "afon 003" and codes with
+// invisible characters from Excel or a scanner all match each other.
+export function codeMatchKey(code: string | number | undefined | null): string {
+  if (code === undefined || code === null) return '';
+  return String(code).normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 export function normalizeTrackingId(id: string | number | undefined | null): string {
   if (id === undefined || id === null) return '';
   return String(id).trim().toUpperCase();
